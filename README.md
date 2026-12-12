@@ -1,6 +1,6 @@
 # Liquid Games
 
-Small HTML5 games for the **Games** app inside the [Liquid Home launcher](https://github.com/KngGoldeneye/android-ios).
+Small HTML5 games for the **Games** app inside the [Liquid Home launcher](https://github.com/KngGoldeneye/android-ios/preview_3inch.html).
 A game is a folder with an `index.html`. The launcher plays it full-screen in a locked-down web view, so there is nothing to
 install and no other app is started. (Android can't run one APK inside another, which is why these are web games.)
 
