@@ -90,7 +90,8 @@ Turn-based games can offer online rooms of 2 to 4 people through `shared/net.js`
 one player creates a room and gets a 5-letter code, friends join with it, and moves are passed along by the relay.
 The relay (`relay/server.js`) keeps nothing on disk, never looks inside messages, caps rooms, message size and message rate, and forgets a
 room when its last player leaves. It needs somewhere to run: any free Node host works (put it behind HTTPS so the address is `wss://`).
-In the Games app, open the gear icon and paste the `wss://` address. Without one, online buttons explain what is missing and everything
+The address of the relay that is running now is in `games/games.json` (`relay`), and it ships as the app's default, so online buttons work with no setup; to use your own,
+open the gear icon in the Games app and paste its `wss://` address. Without one, online buttons explain what is missing and everything
 still works on one phone.
 
 ## Downloads and where they come from

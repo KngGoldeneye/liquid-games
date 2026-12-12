@@ -18,6 +18,10 @@ if base and not base.startswith("https://"):
 if base and not base.endswith("/"):
     errors.append("baseUrl must end with /")
 
+relay = data.get("relay", "")
+if relay and not (relay.startswith("wss://") and " " not in relay and len(relay) < 200):
+    errors.append("relay must be empty or a wss:// address")
+
 shared_net = open(os.path.join(ROOT, "shared", "net.js"), "rb").read()
 ids = set()
 for g in data.get("games", []):
