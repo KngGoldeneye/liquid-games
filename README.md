@@ -23,6 +23,17 @@ install and no other app is started. (Android can't run one APK inside another, 
 | Dots & Boxes | 2 to 4 | one phone or online | download |
 | Snakes & Ladders | 2 to 4 | one phone or online | download |
 | Pong | 2 | one phone | download |
+| Air Hockey | 2 | one phone | download |
+| Ping Pong | 2 | one phone | download |
+| 8-Ball Pool (groups, fouls, ball in hand) | 2 | one phone | download |
+| Chess (castling, en passant, promotion, check and mate, undo) | 2 | one phone | download |
+| Checkers (forced jumps, multi-jumps, kings) | 2 | one phone | download |
+| Archery (sway, breath hold, wind) | 2 | one phone | download |
+| Mini Golf (9 holes) | 1 to 4 | one phone | download |
+| Solitaire (Klondike) | 1 | offline | download |
+| Hangman | 1 | offline | download |
+| Word Guess (any five letters are accepted; the hidden word comes from a list of 462) | 1 | offline | download |
+| Ball Run | 1 | offline | download |
 | Quick Draw | 2 to 4 | one phone | download |
 
 All of these are original code. The game list was inspired by classic public-domain games and by browsing open-source game collections
