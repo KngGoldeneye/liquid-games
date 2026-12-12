@@ -1,0 +1,11 @@
+# One-click deploy of the online-room relay on Render (free plan): https://render.com/deploy?repo=https://github.com/KngGoldeneye/liquid-games
+# Render gives the service an https address; the launcher needs the matching wss:// address (same host, wss instead of https).
+services:
+  - type: web
+    name: liquid-games-relay
+    runtime: node
+    rootDir: relay
+    plan: free
+    buildCommand: npm install --omit=dev
+    startCommand: node server.js
+    healthCheckPath: /

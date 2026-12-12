@@ -1,0 +1,60 @@
+name: Publish games
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - games/**
+      - shared/**
+      - tools/**
+      - .github/workflows/pages.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the games and build the download packs
+        run: |
+          python3 tools/check.py
+          python3 tools/build-packs.py
+          git diff --exit-code games/games.json   # sizes and sha256 in the catalog must already be up to date
+
+      - name: Assemble the site
+        run: |
+          mkdir -p _site/packs _site/play
+          cp games/games.json _site/games.json          # the catalog the launcher reads
+          cp dist/packs/*.zip _site/packs/              # the downloads
+          cp -r games/. _site/play/                     # every game, playable in a browser at /play/<id>/
+          python3 - <<'PY'
+          import json, html
+          g = json.load(open("games/games.json", encoding="utf-8"))["games"]
+          rows = "".join(f'<li><a href="play/{x["id"]}/index.html">{html.escape(x["icon"])} {html.escape(x["title"])}</a> <small>{html.escape(x["subtitle"])}</small></li>' for x in g)
+          open("_site/index.html", "w", encoding="utf-8").write(
+            '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+            '<title>Liquid Games</title><style>body{font:16px -apple-system,Roboto,sans-serif;max-width:560px;margin:40px auto;padding:0 16px;background:#000;color:#fff}'
+            'a{color:#0a84ff;text-decoration:none}li{margin:10px 0}small{display:block;opacity:.6}</style>'
+            '<h1>Liquid Games</h1><p>Small games for the Liquid Home launcher. Open one in your browser (best on a phone):</p><ul>' + rows + '</ul>'
+            '<p><small>Source: <a href="https://github.com/KngGoldeneye/liquid-games">KngGoldeneye/liquid-games</a></small></p>')
+          PY
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4

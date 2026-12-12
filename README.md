@@ -95,7 +95,16 @@ still works on one phone.
 
 ## Downloads and where they come from
 
-Packs are fetched from `baseUrl` in `games.json` (https only). While `baseUrl` is empty the launcher uses test copies bundled in its APK.
-To publish: make this repo public, turn on GitHub Pages, upload `dist/packs/*.zip` and `games.json` there, and set `baseUrl`
-to the Pages address (ending in `/`). The launcher checks every download against the size and sha256 in the catalog, only unpacks
-safe, allowed files into its own games folder, and keeps your old copy if an update fails.
+The launcher fetches packs from `baseUrl` in `games/games.json` (https only): **https://knggoldeneye.github.io/liquid-games/**. Every push to `main`
+runs `.github/workflows/pages.yml`, which checks the games, builds the packs and publishes:
+
+- `games.json`: the catalog. The launcher re-reads it when the Games app opens, so a new game appears without a new APK.
+- `packs/<id>.zip`: the downloads.
+- `play/<id>/`: every game, playable in a browser (the home page lists them).
+
+The launcher checks every download against the size and sha256 in the catalog, only unpacks safe, allowed files into its own games folder, and
+keeps your old copy if an update fails. To ship a new game: add it (see above), run `python3 tools/build-packs.py`, commit and push to `main`.
+
+## Online rooms
+
+Online games need the relay in `relay/` to be running somewhere. See `relay/README.md` (one-click deploy on Render, or any container host).
