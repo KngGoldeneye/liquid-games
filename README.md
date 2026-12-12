@@ -1,54 +1,88 @@
 # Liquid Games
 
 Small HTML5 games for the **Games** app inside the [Liquid Home launcher](https://github.com/KngGoldeneye/android-ios).
-
-A game here is just a folder with an `index.html`. The launcher opens it full-screen in a locked-down web view,
-so there is nothing to install and no other app is started.
+A game is a folder with an `index.html`. The launcher plays it full-screen in a locked-down web view, so there is nothing to
+install and no other app is started. (Android can't run one APK inside another, which is why these are web games.)
 
 ## Games
 
-| Game | What it is |
-|---|---|
-| `snake` | Swipe to steer, eat, grow, don't crash |
-| `tiles` | Slide and merge equal tiles |
-| `memory` | Flip cards and find the pairs |
+| Game | Players | Where | Kind |
+|---|---|---|---|
+| Snake | 1 | offline | built in |
+| Tiles | 1 | offline | built in |
+| Memory | 1 | offline | built in |
+| Minesweeper | 1 | offline | download |
+| Connect Four | 2 | one phone or online | download |
+| Dots & Boxes | 2 to 4 | one phone or online | download |
+| Pong | 2 | one phone | download |
+| Quick Draw | 2 to 4 | one phone | download |
+
+**Built in** games ship inside the launcher's APK. **Download** games are packs (a small zip each) that the Games app fetches
+only when you tap *Get* and deletes when you tap *Remove*, so they take no space until you want them.
 
 ## Layout
 
 ```
 games/
-  games.json        the list the Games app reads
-  snake/index.html  one folder per game
-  tiles/index.html
-  memory/index.html
+  games.json            the catalog the Games app reads (version 2)
+  <id>/index.html       one folder per game
+  connect4/net.js       online games also carry a copy of shared/net.js
+shared/net.js           the small room client online games use
+relay/                  the message relay for online rooms (Node, no database)
 tools/
-  check.py          validates games.json and every game (also runs in GitHub Actions)
-  sync-to-launcher.sh   copies games/ into the launcher's app/src/main/assets/games
+  check.py              validates the catalog, the packs and the rules below (runs in GitHub Actions)
+  build-packs.py        builds dist/packs/<id>.zip and records each pack's size and sha256 in games.json
+  sync-to-launcher.sh   copies everything the launcher and its browser preview need
+  test/                 browser tests (layout at small screens, game rules, online rooms)
 ```
 
 ## Add a game
 
-1. Make a folder `games/<id>/` (lowercase letters, digits and dashes) with an `index.html`.
+1. Make `games/<id>/` (lowercase letters, digits, dashes) with an `index.html`.
 2. Add an entry to `games/games.json`:
 
    ```json
-   { "id": "mygame", "title": "My Game", "subtitle": "One line about it.", "icon": "🎯",
-     "color1": "#ff9f0a", "color2": "#c93400", "entry": "mygame/index.html" }
+   { "id": "mygame", "title": "My Game", "subtitle": "One line.", "description": "A sentence or two for the detail page.",
+     "icon": "🎯", "color1": "#ff9f0a", "color2": "#c93400", "entry": "mygame/index.html", "category": "Arcade",
+     "players": { "min": 1, "max": 1 }, "modes": ["solo"], "net": false,
+     "kind": "pack", "pack": "packs/mygame.zip", "size": 0, "sha256": "", "featured": false }
    ```
-3. Run `python3 tools/check.py`.
-4. To ship it in the launcher, run `tools/sync-to-launcher.sh /path/to/android-ios` and build the app.
+   `category` is Arcade, Puzzle or Together. `modes` is any of `solo`, `local` (one phone), `online`. `kind` is `builtin`
+   (ships in the APK, keep these tiny) or `pack` (downloaded on demand).
+3. `python3 tools/build-packs.py` (fills in `size` and `sha256`), then `python3 tools/check.py`.
+4. `tools/sync-to-launcher.sh /path/to/android-ios`, then build the launcher.
 
 ## Rules for a game
 
-- **Self-contained.** Put the HTML, CSS, JS and any images in the game's own folder. Use relative paths.
-- **No network.** The launcher blocks all network access for games, and the checker rejects `http(s)://`, `fetch`,
-  `XMLHttpRequest` and `WebSocket`.
-- **Made for a phone in portrait**, around 480 x 854. Use touch/pointer events (and keys if you like, for testing on a PC);
-  leave about 56 px free at the top for the status bar and the launcher's "Games" button.
-- **Scores:** `localStorage` works and is kept between plays.
-- **Old web views:** the phone's web view may be old. Avoid very new APIs, or add a fallback (see `rr()` in `snake`).
+- **Self-contained.** HTML, CSS, JS and images in the game's own folder, relative paths only. Allowed file types: html, js, css,
+  json, png, jpg, webp, gif, svg, mp3, ogg, wav, woff2, txt.
+- **No network**, except online games (`"net": true`, `"online"` in `modes`), which may only talk through `net.js`.
+  The checker rejects `http(s)://`, `fetch`, `XMLHttpRequest`, `WebSocket`, `eval` and friends everywhere else.
+- **Phone first.** Portrait, and it has to fit **320 x 568 up to 480 x 854**, including the launcher's 3-inch mini phone (480 x 854).
+  Leave about 56 px free at the top for the status bar and the "Games" button. Buttons at least 44 px. `tools/test/layout.test.js` checks that
+  nothing sticks out at four sizes.
+- **Easy on the battery and the processor.**
+  - Nothing runs while nothing happens: no always-on animation loop. Turn-based games are event-driven.
+  - A real-time loop (Pong) runs only during a rally, at 30 fps (20 fps when `LiquidHost.lowPower()` says battery saver is on), as a timer
+    that stops on a point, on game over and when the page is hidden.
+  - Use CSS transforms for animation and keep animations short and finite (no infinite CSS animations).
+  - The launcher also pauses all page timers whenever the Games app leaves the screen.
+- **Scores:** `localStorage` works and is kept.
+- **Old web views:** the phone's web view may be old. Avoid very new APIs or add a fallback (see `rr()` in `snake`).
 - **Your own work only.** Don't copy other people's code, art or sounds unless the licence allows it.
 
-## Try a game in a browser
+## Online play
 
-Open `games/<id>/index.html` directly, or serve the folder (`python3 -m http.server`) and use your browser's phone mode.
+Turn-based games can offer online rooms of 2 to 4 people through `shared/net.js` (copy it into the game folder as `net.js`):
+one player creates a room and gets a 5-letter code, friends join with it, and moves are passed along by the relay.
+The relay (`relay/server.js`) keeps nothing on disk, never looks inside messages, caps rooms, message size and message rate, and forgets a
+room when its last player leaves. It needs somewhere to run: any free Node host works (put it behind HTTPS so the address is `wss://`).
+In the Games app, open the gear icon and paste the `wss://` address. Without one, online buttons explain what is missing and everything
+still works on one phone.
+
+## Downloads and where they come from
+
+Packs are fetched from `baseUrl` in `games.json` (https only). While `baseUrl` is empty the launcher uses test copies bundled in its APK.
+To publish: make this repo public, turn on GitHub Pages, upload `dist/packs/*.zip` and `games.json` there, and set `baseUrl`
+to the Pages address (ending in `/`). The launcher checks every download against the size and sha256 in the catalog, only unpacks
+safe, allowed files into its own games folder, and keeps your old copy if an update fails.

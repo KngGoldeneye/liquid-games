@@ -1,18 +1,28 @@
 #!/usr/bin/env python3
 """Checks games/games.json and every game folder. Run from the repo root: python3 tools/check.py"""
 import json, os, re, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from packlib import ROOT, GAMES, build_pack, fingerprint
 
-root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "games")
 errors = []
 try:
-    data = json.load(open(os.path.join(root, "games.json"), encoding="utf-8"))
+    data = json.load(open(os.path.join(GAMES, "games.json"), encoding="utf-8"))
 except Exception as e:
     sys.exit(f"games.json is not valid JSON: {e}")
 
+if data.get("version") != 2:
+    errors.append("games.json: version must be 2")
+base = data.get("baseUrl", "")
+if base and not base.startswith("https://"):
+    errors.append("baseUrl must be empty or an https:// address")
+if base and not base.endswith("/"):
+    errors.append("baseUrl must end with /")
+
+shared_net = open(os.path.join(ROOT, "shared", "net.js"), "rb").read()
 ids = set()
 for g in data.get("games", []):
     gid = g.get("id", "?")
-    for key in ("id", "title", "subtitle", "icon", "color1", "color2", "entry"):
+    for key in ("id", "title", "subtitle", "description", "icon", "color1", "color2", "entry", "category", "kind"):
         if not g.get(key):
             errors.append(f"{gid}: missing '{key}'")
     if gid in ids:
@@ -23,29 +33,64 @@ for g in data.get("games", []):
     for key in ("color1", "color2"):
         if not re.fullmatch(r"#[0-9a-fA-F]{6}", g.get(key, "")):
             errors.append(f"{gid}: {key} must look like #34c759")
+    if g.get("category") not in ("Arcade", "Puzzle", "Together"):
+        errors.append(f"{gid}: category must be Arcade, Puzzle or Together")
+    pl = g.get("players", {})
+    if not (isinstance(pl.get("min"), int) and isinstance(pl.get("max"), int) and 1 <= pl["min"] <= pl["max"] <= 4):
+        errors.append(f"{gid}: players needs min/max between 1 and 4")
+    modes = g.get("modes", [])
+    if not modes or any(m not in ("solo", "local", "online") for m in modes):
+        errors.append(f"{gid}: modes must be a list of solo, local, online")
+    if ("online" in modes) != bool(g.get("net")):
+        errors.append(f"{gid}: net must be true exactly when modes contains 'online'")
+    if pl.get("max", 1) > 1 and "solo" in modes and len(modes) == 1:
+        errors.append(f"{gid}: a multiplayer game cannot be solo only")
     entry = g.get("entry", "")
     if entry.startswith("/") or ".." in entry or ":" in entry:
         errors.append(f"{gid}: entry must be a plain relative path")
     elif not entry.startswith(gid + "/"):
         errors.append(f"{gid}: entry must live in the game's own folder ({gid}/...)")
-    elif not os.path.isfile(os.path.join(root, entry)):
+    elif not os.path.isfile(os.path.join(GAMES, entry)):
         errors.append(f"{gid}: entry file '{entry}' does not exist")
+    if g.get("kind") not in ("builtin", "pack"):
+        errors.append(f"{gid}: kind must be builtin or pack")
+    if g.get("kind") == "pack":
+        if g.get("pack") != f"packs/{gid}.zip":
+            errors.append(f"{gid}: pack must be 'packs/{gid}.zip'")
+        elif os.path.isdir(os.path.join(GAMES, gid)):
+            size, sha = fingerprint(build_pack(gid))
+            if g.get("size") != size or g.get("sha256") != sha:
+                errors.append(f"{gid}: size/sha256 are out of date. Run python3 tools/build-packs.py")
+            if size > 5 * 1024 * 1024:
+                errors.append(f"{gid}: pack is over 5 MB")
+    if g.get("net"):
+        p = os.path.join(GAMES, gid, "net.js")
+        if not os.path.isfile(p) or open(p, "rb").read() != shared_net:
+            errors.append(f"{gid}: net.js must be an exact copy of shared/net.js")
 
-# the launcher blocks all network access for games, so a game must not depend on any
-for folder in sorted(os.listdir(root)):
-    d = os.path.join(root, folder)
+# The launcher blocks the network for games that don't declare "online", so a game must not depend on it.
+for folder in sorted(os.listdir(GAMES)):
+    d = os.path.join(GAMES, folder)
     if not os.path.isdir(d):
         continue
     if folder not in ids:
         errors.append(f"{folder}/: folder is not listed in games.json")
-    for base, _, files in os.walk(d):
+    net_game = any(g.get("id") == folder and g.get("net") for g in data.get("games", []))
+    for base_dir, _, files in os.walk(d):
         for f in files:
             if f.lower().endswith((".html", ".js", ".css", ".json", ".svg")):
-                text = open(os.path.join(base, f), encoding="utf-8", errors="ignore").read()
-                if re.search(r"https?://", text) or re.search(r"\bfetch\(|XMLHttpRequest|WebSocket", text):
-                    errors.append(f"{os.path.relpath(os.path.join(base, f), root)}: uses the network (not allowed)")
+                rel = os.path.relpath(os.path.join(base_dir, f), GAMES)
+                text = open(os.path.join(base_dir, f), encoding="utf-8", errors="ignore").read()
+                if re.search(r"https?://", text):
+                    errors.append(f"{rel}: contains an http(s) address (not allowed)")
+                if re.search(r"\bfetch\(|XMLHttpRequest|\bimportScripts\(|navigator\.sendBeacon", text):
+                    errors.append(f"{rel}: uses the network directly (not allowed)")
+                if re.search(r"WebSocket|EventSource", text) and not (net_game and f == "net.js"):
+                    errors.append(f"{rel}: only net.js of an online game may open connections")
+                if re.search(r"\beval\(|new Function\(|document\.write\(", text):
+                    errors.append(f"{rel}: eval/new Function/document.write are not allowed")
 
 if errors:
     print("\n".join("ERROR: " + e for e in errors))
     sys.exit(1)
-print(f"OK: {len(ids)} games")
+print(f"OK: {len(ids)} games ({sum(1 for g in data['games'] if g.get('kind') == 'pack')} downloadable)")

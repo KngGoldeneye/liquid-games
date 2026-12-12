@@ -1,0 +1,10 @@
+{
+  "name": "liquid-games-relay",
+  "version": "1.0.0",
+  "description": "Message relay for Liquid Games online rooms (2 to 4 players)",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" },
+  "dependencies": { "ws": "^8.18.0" },
+  "license": "MIT"
+}
