@@ -12,10 +12,22 @@ install and no other app is started. (Android can't run one APK inside another, 
 | Tiles | 1 | offline | built in |
 | Memory | 1 | offline | built in |
 | Minesweeper | 1 | offline | download |
+| Sudoku (Easy / Medium / Hard, always one solution) | 1 | offline | download |
+| Lights Out | 1 | offline | download |
+| Slide 15 | 1 | offline | download |
+| Breakout | 1 | offline | download |
+| Tic-Tac-Toe | 2 | one phone or online | download |
 | Connect Four | 2 | one phone or online | download |
+| Reversi | 2 | one phone or online | download |
+| Mancala | 2 | one phone or online | download |
 | Dots & Boxes | 2 to 4 | one phone or online | download |
+| Snakes & Ladders | 2 to 4 | one phone or online | download |
 | Pong | 2 | one phone | download |
 | Quick Draw | 2 to 4 | one phone | download |
+
+All of these are original code. The game list was inspired by classic public-domain games and by browsing open-source game collections
+(for example the MIT-licensed [wavde/games](https://github.com/wavde/games)); no code was copied from them. If you ever do bring in code from
+another project, keep its licence text and credit it in a `NOTICE` file next to the game.
 
 **Built in** games ship inside the launcher's APK. **Download** games are packs (a small zip each) that the Games app fetches
 only when you tap *Get* and deletes when you tap *Remove*, so they take no space until you want them.
@@ -28,6 +40,7 @@ games/
   <id>/index.html       one folder per game
   connect4/net.js       online games also carry a copy of shared/net.js
 shared/net.js           the small room client online games use
+shared/lobby.js         the start menu + online-room screens that multiplayer games share (copy it into the game folder, with net.js)
 relay/                  the message relay for online rooms (Node, no database)
 tools/
   check.py              validates the catalog, the packs and the rules below (runs in GitHub Actions)

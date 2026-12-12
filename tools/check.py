@@ -67,6 +67,12 @@ for g in data.get("games", []):
         p = os.path.join(GAMES, gid, "net.js")
         if not os.path.isfile(p) or open(p, "rb").read() != shared_net:
             errors.append(f"{gid}: net.js must be an exact copy of shared/net.js")
+    lob = os.path.join(GAMES, gid, "lobby.js")
+    if os.path.isfile(lob):
+        if open(lob, "rb").read() != open(os.path.join(ROOT, "shared", "lobby.js"), "rb").read():
+            errors.append(f"{gid}: lobby.js must be an exact copy of shared/lobby.js")
+        if not g.get("net"):
+            errors.append(f"{gid}: a game with lobby.js must be an online game (net: true)")
 
 # The launcher blocks the network for games that don't declare "online", so a game must not depend on it.
 for folder in sorted(os.listdir(GAMES)):
