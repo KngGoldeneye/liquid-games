@@ -31,8 +31,8 @@ jobs:
 
       - name: Check the games and build the download packs
         run: |
-          python3 tools/check.py
           python3 tools/build-packs.py
+          python3 tools/check.py
           git diff --exit-code games/games.json   # sizes and sha256 in the catalog must already be up to date
 
       - name: Assemble the site
