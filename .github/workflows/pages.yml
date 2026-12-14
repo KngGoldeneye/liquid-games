@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - games/**
+      - large/**
       - shared/**
       - tools/**
       - .github/workflows/pages.yml
@@ -36,14 +37,15 @@ jobs:
 
       - name: Assemble the site
         run: |
-          mkdir -p _site/packs _site/play
+          mkdir -p _site/packs _site/play _site/large
           cp games/games.json _site/games.json          # the catalog the launcher reads
           cp dist/packs/*.zip _site/packs/              # the downloads
+          cp large/*.html _site/large/                   # standalone large-game downloads
           cp -r games/. _site/play/                     # every game, playable in a browser at /play/<id>/
           python3 - <<'PY'
           import json, html
           g = json.load(open("games/games.json", encoding="utf-8"))["games"]
-          rows = "".join(f'<li><a href="play/{x["id"]}/index.html">{html.escape(x["icon"])} {html.escape(x["title"])}</a> <small>{html.escape(x["subtitle"])}</small></li>' for x in g)
+          rows = "".join(f'<li><a href="{("large/" + x["id"] + ".html") if x.get("kind") == "large" else ("play/" + x["id"] + "/index.html")}">{html.escape(x["icon"])} {html.escape(x["title"])}</a> <small>{html.escape(x["subtitle"])}</small></li>' for x in g)
           open("_site/index.html", "w", encoding="utf-8").write(
             '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             '<title>Liquid Games</title><style>body{font:16px -apple-system,Roboto,sans-serif;max-width:560px;margin:40px auto;padding:0 16px;background:#000;color:#fff}'
