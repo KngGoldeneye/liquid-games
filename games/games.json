@@ -87,8 +87,8 @@
       "net": true,
       "kind": "pack",
       "pack": "packs/connect4.zip",
-      "size": 11715,
-      "sha256": "bfda41dbebb3b00f86683d31c3483af40130145561b27ba952ea7c66308559d2",
+      "size": 11525,
+      "sha256": "f8104ffc23e24eea5b26d811541c5de46c06b3c43ab556b0498c68b1922391e8",
       "featured": true
     },
     {
@@ -112,8 +112,8 @@
       "net": true,
       "kind": "pack",
       "pack": "packs/dots.zip",
-      "size": 12948,
-      "sha256": "6457c6f1697e6ac21276291ce444d6d9a448946a1cc11ca4ce81edec73b9048a",
+      "size": 12755,
+      "sha256": "fe408b831efe0e0078e1e331f54e787d78d93ac1eaf1519d16ac6841a30cda58",
       "featured": false
     },
     {
@@ -136,8 +136,8 @@
       "net": false,
       "kind": "pack",
       "pack": "packs/pong.zip",
-      "size": 6444,
-      "sha256": "0060ad1c5d1d15ff4c32ec578423b888f287f37a4008d4873302a57f5b438b09",
+      "size": 6359,
+      "sha256": "915196f67000e07afe4f044c2bba5802e7e23e15dbe9e66474ee1273138c92e5",
       "featured": false
     },
     {
@@ -160,8 +160,8 @@
       "net": false,
       "kind": "pack",
       "pack": "packs/quickdraw.zip",
-      "size": 5535,
-      "sha256": "750c143ce08360188e38460377bf670c41f0cffb34f47e9f6ea9955fc55c6cc4",
+      "size": 5465,
+      "sha256": "905027aa5e50f71cecdf78e0e06c58ff9a4edc8f2895173c2fc5c582bd04c507",
       "featured": false
     },
     {
@@ -184,8 +184,8 @@
       "net": false,
       "kind": "pack",
       "pack": "packs/minesweeper.zip",
-      "size": 6207,
-      "sha256": "c565923c32d102cd1ec09a87fb00edcbb60d708a3c44374eae944ad99597ca4d",
+      "size": 6131,
+      "sha256": "83be201c57c75709add45bdf6e896804e912ff2c867c2b724ee2a58332e68c1e",
       "featured": false
     },
     {
@@ -209,8 +209,8 @@
       "net": true,
       "kind": "pack",
       "pack": "packs/tictactoe.zip",
-      "size": 13613,
-      "sha256": "32276411ec84fdf2b8c83f8bb4e2e161dc2e12cf7821582229374c4035d412d7",
+      "size": 13423,
+      "sha256": "d006ef36fca743c0e23e6054738072d428b759ed08eadd695ff6d5c17feded2b",
       "featured": false
     },
     {
@@ -234,8 +234,8 @@
       "net": true,
       "kind": "pack",
       "pack": "packs/reversi.zip",
-      "size": 15129,
-      "sha256": "f8d1762cd73f5a6a7093d9747293fe443235271a684e9e6e77cb380b06cc0c5b",
+      "size": 14926,
+      "sha256": "7482b1df12563ed1ae9978c31ed0b4a6417325d79760915a11a816a5c412dd84",
       "featured": false
     },
     {
@@ -259,8 +259,8 @@
       "net": true,
       "kind": "pack",
       "pack": "packs/mancala.zip",
-      "size": 15252,
-      "sha256": "34b5ed99230e1eb2ebbd2ab4bcc40be718409f87a3f9e5933613120b4e41e3c4",
+      "size": 15044,
+      "sha256": "59db97e197e6180678865f601684651ea2431240d3745628ee2df4ca247987dc",
       "featured": false
     },
     {
@@ -284,8 +284,8 @@
       "net": true,
       "kind": "pack",
       "pack": "packs/snakes.zip",
-      "size": 17099,
-      "sha256": "af29a1d146f74166aaefb57c8f529ac77b9df3e898854f6e330c2cf28614362c",
+      "size": 16879,
+      "sha256": "e9fa6bc26316007067c9718af4b95b0fc50246caa67f7f0829f2b3804cf24d31",
       "featured": false
     },
     {
@@ -308,8 +308,8 @@
       "net": false,
       "kind": "pack",
       "pack": "packs/sudoku.zip",
-      "size": 8608,
-      "sha256": "f37a0875843445d28669112ab7e7d04be091a31c8a39f38b49633d8691ca86dc",
+      "size": 8518,
+      "sha256": "b9662c7413edc3102c7b2b0d527cb96188d0db95d37da56953b9c8b74b20a375",
       "featured": false
     },
     {
@@ -332,8 +332,8 @@
       "net": false,
       "kind": "pack",
       "pack": "packs/lightsout.zip",
-      "size": 3544,
-      "sha256": "ca2404614259dff4a549f7e83ddbee735b76007a8d77abe1c53408bb8e868bd5",
+      "size": 3506,
+      "sha256": "0540b20f124469b624a7343acf596bce07bf22e7d4d84a9151e0dd8175ac7caa",
       "featured": false
     },
     {
@@ -356,8 +356,8 @@
       "net": false,
       "kind": "pack",
       "pack": "packs/slide15.zip",
-      "size": 4418,
-      "sha256": "e7d2857b699c313db6ecae11e9ba04db7ed3c4820e3fab35b5424f4f7098e5c3",
+      "size": 4376,
+      "sha256": "b4113d58fba0edb561fad9a23f11069b73eefb53d3b20cd004da264210ca71b4",
       "featured": false
     },
     {
@@ -380,8 +380,8 @@
       "net": false,
       "kind": "pack",
       "pack": "packs/breakout.zip",
-      "size": 6616,
-      "sha256": "ed8779066b17f976bfffd67faf3eddbb3a087de6b1b5b33c485be5351253c30a",
+      "size": 6548,
+      "sha256": "697a5487de0d6d38b73e992d634b8c7cceb67823eea5a1f58d7593dae6aee7a2",
       "featured": false
     },
     {
@@ -404,8 +404,8 @@
       "net": false,
       "kind": "pack",
       "pack": "packs/pool.zip",
-      "size": 12121,
-      "sha256": "8c989df2928b269b65a4a88a94abff4c4804ddf8d67be5d68464f2c81e05db27",
+      "size": 11999,
+      "sha256": "4c4618f01bb1fce29f7b653952420be7a549d1ff28ed432a3760c2ee3a948074",
       "featured": false
     },
     {
@@ -428,8 +428,8 @@
       "net": false,
       "kind": "pack",
       "pack": "packs/chess.zip",
-      "size": 12672,
-      "sha256": "e3877925e388187e8b84501b85ccbbf2f39d9a15454cbe23aead98c94fbc4e1d",
+      "size": 12545,
+      "sha256": "1bd92720e655cdec63530cad75e78600bf898afaef05c7db152b109486f200d7",
       "featured": false
     },
     {
@@ -452,8 +452,8 @@
       "net": false,
       "kind": "pack",
       "pack": "packs/checkers.zip",
-      "size": 9434,
-      "sha256": "5f97e0b775be2db5b0fc65467b4f121cfa7916bc1d0d02bf09130f38358e05eb",
+      "size": 9336,
+      "sha256": "6a08b066c807ceccb64484b91f53010020a4a6cf42b2d2c733166b88005fa6f2",
       "featured": false
     },
     {
@@ -476,8 +476,8 @@
       "net": false,
       "kind": "pack",
       "pack": "packs/archery.zip",
-      "size": 8377,
-      "sha256": "ab5d6fd9b039b188903244423af4e83db9b248913a2107ff97974b24fca9708b",
+      "size": 8297,
+      "sha256": "e716cdc501fe42561b4673631176fbe0567a7a15d39254b03752f2873367cbed",
       "featured": false
     },
     {
@@ -500,8 +500,8 @@
       "net": false,
       "kind": "pack",
       "pack": "packs/pingpong.zip",
-      "size": 8123,
-      "sha256": "9841705e08d96718ee410483d5395805b58da578eee9804d86232b0a213858a5",
+      "size": 8037,
+      "sha256": "e8c1b304e43d68490735d7b5fffd273fd086d506c9a03496ac421a3c480d5545",
       "featured": false
     },
     {
@@ -524,8 +524,8 @@
       "net": false,
       "kind": "pack",
       "pack": "packs/airhockey.zip",
-      "size": 7945,
-      "sha256": "2fc06678b7d84786a25ea128b1c464a9ec664d64c9f2495b3e954831865e1c41",
+      "size": 7857,
+      "sha256": "98e2c800303ae2fda5bcbd03310f21ca606bd26ce42923fe9f7de25682cd877e",
       "featured": false
     },
     {
@@ -549,8 +549,8 @@
       "net": false,
       "kind": "pack",
       "pack": "packs/minigolf.zip",
-      "size": 10659,
-      "sha256": "13e26f9e54dc4a63d5f17413a22d23200b83674c2eba8f5ff7737c5061ad44d7",
+      "size": 10551,
+      "sha256": "e7c3c260e7b9536794aa0cf646c941c1e6cacbbb3e1f64419d1f447ee6f20503",
       "featured": false
     },
     {
@@ -573,8 +573,8 @@
       "net": false,
       "kind": "pack",
       "pack": "packs/solitaire.zip",
-      "size": 10664,
-      "sha256": "92ce5a158e82f7b9c2b68cbef0ea2ced9e231e0613f475f2db93ebad48166b1b",
+      "size": 10561,
+      "sha256": "ee5b9ca98c9ba42b4ba5e6b6b6c0b741686517e52df7351f775abd57d4546708",
       "featured": false
     },
     {
@@ -597,8 +597,8 @@
       "net": false,
       "kind": "pack",
       "pack": "packs/hangman.zip",
-      "size": 8668,
-      "sha256": "d54fa7613cf6318137a954dfc7b40bef2db8555ff21f161eeabea5d55ced1a86",
+      "size": 8593,
+      "sha256": "e3eb581e6116be61cd5889b4d352b1f750931577f86e9ad65d14dbb223d59893",
       "featured": false
     },
     {
@@ -621,8 +621,8 @@
       "net": false,
       "kind": "pack",
       "pack": "packs/wordle.zip",
-      "size": 11488,
-      "sha256": "5242bd5e905e15f34003c14b08e3330b42ce2ad95c767086a15a3492fdf82da1",
+      "size": 11412,
+      "sha256": "eabcaed2c5aa97bee79cfd2f946ea02ef062ce5671a1e567f73631a5c7b606ed",
       "featured": false
     },
     {
@@ -645,8 +645,8 @@
       "net": false,
       "kind": "pack",
       "pack": "packs/ballrun.zip",
-      "size": 8087,
-      "sha256": "4fedbf9962b68184cb20b4bd103cc55ea9cc1024f9cc5ee98ff1b309a92123e2",
+      "size": 8010,
+      "sha256": "6eeb2483e8e608bf6f47b747f44e853ec42c1a5559df452a64904fd0f355734a",
       "featured": false
     },
     {
