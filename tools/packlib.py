@@ -13,10 +13,10 @@ def build_pack(game_id: str) -> bytes:
         for f in files:
             names.append(os.path.relpath(os.path.join(base, f), src).replace(os.sep, "/"))
     buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:
         for n in sorted(names):
             info = zipfile.ZipInfo(n, date_time=(1980, 1, 1, 0, 0, 0))
-            info.compress_type = zipfile.ZIP_DEFLATED
+            info.compress_type = zipfile.ZIP_STORED
             info.external_attr = 0o644 << 16
             with open(os.path.join(src, n), "rb") as fh:
                 z.writestr(info, fh.read())
