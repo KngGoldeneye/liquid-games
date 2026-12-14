@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Checks games/games.json and every game folder. Run from the repo root: python3 tools/check.py"""
-import json, os, re, sys
+import hashlib, json, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from packlib import ROOT, GAMES, build_pack, fingerprint
 
@@ -54,10 +54,10 @@ for g in data.get("games", []):
         errors.append(f"{gid}: entry must be a plain relative path")
     elif not entry.startswith(gid + "/"):
         errors.append(f"{gid}: entry must live in the game's own folder ({gid}/...)")
-    elif not os.path.isfile(os.path.join(GAMES, entry)):
+    elif g.get("kind") != "large" and not os.path.isfile(os.path.join(GAMES, entry)):
         errors.append(f"{gid}: entry file '{entry}' does not exist")
-    if g.get("kind") not in ("builtin", "pack"):
-        errors.append(f"{gid}: kind must be builtin or pack")
+    if g.get("kind") not in ("builtin", "pack", "large"):
+        errors.append(f"{gid}: kind must be builtin, pack or large")
     if g.get("kind") == "pack":
         if g.get("pack") != f"packs/{gid}.zip":
             errors.append(f"{gid}: pack must be 'packs/{gid}.zip'")
@@ -67,7 +67,23 @@ for g in data.get("games", []):
                 errors.append(f"{gid}: size/sha256 are out of date. Run python3 tools/build-packs.py")
             if size > 5 * 1024 * 1024:
                 errors.append(f"{gid}: pack is over 5 MB")
-    if g.get("net"):
+    if g.get("kind") == "large":
+        large_path = g.get("large", "")
+        expected_path = f"large/{gid}.html"
+        if large_path != expected_path:
+            errors.append(f"{gid}: large must be '{expected_path}'")
+        elif not os.path.isfile(os.path.join(ROOT, large_path)):
+            errors.append(f"{gid}: large download file '{large_path}' does not exist")
+        else:
+            large_file = os.path.join(ROOT, large_path)
+            size = os.path.getsize(large_file)
+            with open(large_file, "rb") as f:
+                sha = hashlib.sha256(f.read()).hexdigest()
+            if size <= 0 or size > 100 * 1024 * 1024:
+                errors.append(f"{gid}: large download must be between 1 byte and 100 MB")
+            if g.get("size") != size or g.get("sha256") != sha:
+                errors.append(f"{gid}: large size/sha256 do not match '{large_path}'")
+    if g.get("net") and g.get("kind") != "large":
         p = os.path.join(GAMES, gid, "net.js")
         if not os.path.isfile(p) or open(p, "rb").read() != shared_net:
             errors.append(f"{gid}: net.js must be an exact copy of shared/net.js")
@@ -103,4 +119,4 @@ for folder in sorted(os.listdir(GAMES)):
 if errors:
     print("\n".join("ERROR: " + e for e in errors))
     sys.exit(1)
-print(f"OK: {len(ids)} games ({sum(1 for g in data['games'] if g.get('kind') == 'pack')} downloadable)")
+print(f"OK: {len(ids)} games ({sum(1 for g in data['games'] if g.get('kind') in ('pack', 'large'))} downloadable)")
