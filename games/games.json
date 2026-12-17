@@ -650,6 +650,30 @@
       "featured": false
     },
     {
+      "id": "pvparena",
+      "title": "PvP Arena",
+      "subtitle": "Real bots, four difficulties, landscape.",
+      "description": "Fight bots in top-down arenas: 1v1, free-for-all, team deathmatch, practice, or watch bots battle. Build arenas, make custom bots, import trained bot models. Plays offline.",
+      "icon": "⚔️",
+      "color1": "#ff6b5e",
+      "color2": "#8a1c14",
+      "entry": "pvparena/index.html",
+      "category": "Arcade",
+      "players": {
+        "min": 1,
+        "max": 1
+      },
+      "modes": [
+        "solo"
+      ],
+      "net": false,
+      "kind": "pack",
+      "pack": "packs/pvparena.zip",
+      "size": 164480,
+      "sha256": "7702a532b4ba98139f71990dbb89dd622b78ff8201c2c54b84de518a3ce6a01c",
+      "featured": false
+    },
+    {
       "id": "eaglercraft-zeus",
       "title": "Eaglercraft 26.2 Zeus",
       "subtitle": "Minecraft-style gameplay in your browser",

@@ -116,6 +116,12 @@ for folder in sorted(os.listdir(GAMES)):
                 if re.search(r"\beval\(|new Function\(|document\.write\(", text):
                     errors.append(f"{rel}: eval/new Function/document.write are not allowed")
 
+# PvP Arena ships copies of the shared engine/bots/models sources; they must stay identical to the originals.
+import subprocess
+_r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "sync-pvp.py"), "--check"], capture_output=True, text=True)
+if _r.returncode != 0:
+    errors.extend(l.replace("ERROR: ", "") for l in _r.stdout.splitlines() if l.strip())
+
 if errors:
     print("\n".join("ERROR: " + e for e in errors))
     sys.exit(1)
