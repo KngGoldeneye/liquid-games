@@ -184,3 +184,28 @@ Real server-side count (`execute store ... if entity @e[tag=pvpbot]`) stayed equ
 - Verified (DESKTOP-Chromium, real Zeus, host client typing the real `/trigger` commands): menu printed in chat at match start; Expert button -> "Level Expert", `lvl=4`, screenshot shows two "PvP Bot (Expert)" mannequins in full diamond armor with different skins; `[+]` -> want 3 and a third bot appeared; `[-]` -> want 2, n=2. Offline harness: lobby column, gear for all 5 levels, 7 clickable options, no malformed selectors.
 - NOT verified: a second real client (a mod-less LAN guest) pressing the buttons (the same trigger mechanism was verified for `pvpgo` with a guest, but not for `pvplobby`); the 1..8 clamp; Nightmare/Hard visual; on-device performance (60 + 45 command blocks run every tick).
 - Known limits: removing a bot via `[-]` is counted as a kill by the host's mod when the mod is running; the lobby's choices do not update the host's Lua lobby screen; only bots/level (not mode/arena/gear) can be changed after the match has started.
+
+## v0.7: combat tactics and styles (server-side, imitations unless stated)
+Third command-block column `PVP.install_tactics` (46 blocks) + style buttons in the chat lobby (`/trigger pvplobby set 11..18`; 20/21 = low-end mode on/off). Per-bot scores: style `pvpst`, side `pvpsd`, random `pvprn`, eat cooldown `pvpeat`, phase `pvpph`, special cooldown `pvppt`.
+| Feature | Status | Evidence |
+|---|---|---|
+| Netherite | PASS | Nightmare level = netherite armor + sword (visual + stats) |
+| Sword PvP (style 1) | PASS | `tactstat` st=1, attack cooldown cycles, bots hit the player |
+| Axe PvP (style 2) | PARTIAL | st=2, axe item by level and a heavier second hit; damage numbers not measured |
+| Sprint | PARTIAL (imitation) | an extra forward step when the player is >5 blocks away; no real sprint state, no sprint particles |
+| Strafe | PARTIAL (imitation) | lateral teleport steps with a random side switch (sword/axe); not visually checked frame by frame |
+| W-tap / S-tap / sprint reset | PARTIAL (imitation) | step back right after a hit, burst forward a few ticks later; these mimic the effect, not the real key/knockback mechanics; effect on knockback NOT measured |
+| Eating | PARTIAL (imitation) | Hard and up, when health <= 7: golden-apple effects, sound, particles, 1.5 s pause, 15 s cooldown; no real food item is consumed; trigger NOT observed (hp sampling never reached the threshold in tests) |
+| Pot PvP (style 5) | PASS for firing | real harming splash potions dropped on the player; `pvppt` cycles 47 -> 18 -> 0 (cooldown 50); a hit's damage not measured separately |
+| Crystal PvP (style 6) | PARTIAL | real end crystal as telegraph, damage and particles SIMULATED (no block damage); `pvppt` cycles; screenshot shows ranged bots keeping distance and the player damaged |
+| Cart PvP (style 7) | PARTIAL | same as crystal with a minecart telegraph; `pvppt` cycles |
+| Mace PvP (style 3) / Elytra mace (4) | NOT WORKING | the leap never fired in 3 real runs (`pvppt`/`pvpph` stayed 0) although headroom and distance checks pass; the real parser also flagged the 5 follow-up commands. Buttons hidden, Mixed excludes them, code kept (`install_tactics`) |
+| Mixed (8) | PARTIAL | random working style per bot; only the nearest bot was sampled (st=1) |
+- Command validation: `/pvp validate` runs all 172+ generated commands through the real parser; all pass except the 5 mace/elytra commands above (cause not found; avoiding `pvpph=25` did not help, the same commands are still flagged).
+- Typed test commands longer than ~256 characters are truncated by Zeus's chat box (found when a test showed `minec` cut off); commands sent from the mod are not limited (a 1278-character menu worked).
+- COST (DESKTOP headless Chromium, software rendering, client and server share one thread; idle world 20.3 ms/tick): server `tick query` with 2-3 bots: sword 41-52 ms, axe 44 ms, mace-not-working 42-47 ms, pot 40 ms, crystal 56-70 ms, cart 36 ms (target 50 ms). Low-end mode (movement every 2nd tick) changed this by only ~3% (sword) to ~11% (crystal), within the noise. So these numbers show the load is high on a desktop and is NOT proven safe on Android 9 with 1-2 GB RAM; no device measurement exists.
+- OFF-DEVICE bots: not possible for Zeus. The bots run inside Zeus's integrated server, in the player's own browser/WebView. Running them elsewhere needs a real server plus bot clients speaking Zeus's network protocol, which could not be proven (BLOCKED, see Phase 7). Only the standalone game's Node server can run bots off-device.
+
+## v0.7.1: Android limits (user decision)
+Default bots 2 (was 3); the bots slider and the lobby `[+]` are capped at 4 (was 8); low-end mode is ON by default (movement every 2nd tick; `[OFF]` turns it off); the lobby style menu offers only Sword, Axe, Pot and Mixed (Mixed picks among those three). Crystal and Cart (highest measured server cost) and Mace / Elytra mace (not working) are hidden; their code is kept and can still be selected only by typing `/trigger pvplobby set 16|17|13|14`.
+Verified (DESKTOP-Chromium, real Zeus): menu shows `[Sword] [Axe] [Pot] [Mixed] [Low-end ON] [OFF]`; with 4 bots `[+]` leaves `want=4`; `lowend=1` at start; Mixed gave a valid style (axe) for the sampled bot. Offline harness updated (sanitize cap 4). NOT measured: server cost on an Android 9 / 1-2 GB device, and whether 2 bots + low-end mode is enough there.

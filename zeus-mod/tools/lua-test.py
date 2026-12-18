@@ -83,7 +83,7 @@ def check(cond, msg):
 # sanitize
 c = P.sanitize(lua.table_from({'game': 99, 'arena': 99, 'bots': 99, 'level': 0, 'course': 9, 'goal': 9, 'clean': 5}))
 print('   sanitize ->', {k: c[k] for k in ('game','arena','mode','bots','level','gear','course','goal','clean')}, 'arenas', len(P.ARENA))
-check(c.game == 5 and c.arena == len(P.ARENA) and c.bots == 8 and c.level == 1 and c.course == len(P.COURSE) and c.goal == len(P.GOAL) and c.clean == 2, 'sanitize clamps every field')
+check(c.game == 5 and c.arena == len(P.ARENA) and c.bots == 4 and c.level == 1 and c.course == len(P.COURSE) and c.goal == len(P.GOAL) and c.clean == 2, 'sanitize clamps every field')
 check(len(P.ARENA) == 10 and len(P.COURSE) == 3 and len(P.GOAL) == 3, '10 arenas, 3 courses, 3 speedrun goals')
 # geometry: record every fill an arena/course builder makes
 rec = lua.eval('''function(build) local out = {}; build(function(x1,y1,z1,x2,y2,z2,b) out[#out+1] = {x1,y1,z1,x2,y2,z2,b} end); return out end''')

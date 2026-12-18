@@ -151,13 +151,13 @@ local GOAL_NAMES = {}
 for i, g in ipairs(GOAL) do GOAL_NAMES[i] = g.name end
 PVP.GOAL = GOAL
 
-local DEFAULT = { game = 1, arena = 1, mode = 2, bots = 3, level = 2, gear = 2, course = 1, goal = 1, clean = 1 }
+local DEFAULT = { game = 1, arena = 1, mode = 2, bots = 2, level = 2, gear = 2, course = 1, goal = 1, clean = 1 }
 
 local function clamp(v, lo, hi) v = tonumber(v) or lo; if v < lo then return lo end; if v > hi then return hi end; return math.floor(v) end
 function PVP.sanitize(c)
   c = type(c) == "table" and c or {}
   return { game = clamp(c.game or DEFAULT.game, 1, #GAMES), arena = clamp(c.arena or DEFAULT.arena, 1, #ARENAS), mode = clamp(c.mode or DEFAULT.mode, 1, #MODES),
-           bots = clamp(c.bots or DEFAULT.bots, 1, 8), level = clamp(c.level or DEFAULT.level, 1, #LEVELS), gear = clamp(c.gear or DEFAULT.gear, 1, #GEARS),
+           bots = clamp(c.bots or DEFAULT.bots, 1, 4), level = clamp(c.level or DEFAULT.level, 1, #LEVELS), gear = clamp(c.gear or DEFAULT.gear, 1, #GEARS),
            course = clamp(c.course or DEFAULT.course, 1, #COURSE), goal = clamp(c.goal or DEFAULT.goal, 1, #GOAL), clean = clamp(c.clean or DEFAULT.clean, 1, 2) }
 end
 
@@ -210,8 +210,8 @@ function PVP.open_lobby()
       if g == 1 then cycle("Mode", MODES, "mode", 10, 42, 190) end
       if g <= 2 then cycle("Gear", GEARS, "gear", 210, 42, 200) end
       if g <= 3 then
-        s:slider({ label = (g == 3) and "Hunters" or (g == 2 and "Enemies" or "Bots"), min = 1, max = 8, value = c.bots, step = 1, x = 10, y = 66, width = 190, height = 20,
-                   onChange = function(v) c.bots = clamp(v, 1, 8) end })
+        s:slider({ label = (g == 3) and "Hunters" or (g == 2 and "Enemies" or "Bots"), min = 1, max = 4, value = c.bots, step = 1, x = 10, y = 66, width = 190, height = 20,
+                   onChange = function(v) c.bots = clamp(v, 1, 4) end })
         s:slider({ label = "Level (1 Easy .. 5 Nightmare)", min = 1, max = 5, value = c.level, step = 1, x = 210, y = 66, width = 200, height = 20,
                    onChange = function(v) c.level = clamp(v, 1, 5) end })
       end
@@ -485,6 +485,7 @@ function PVP.start_match(cfg)
   end
   PVP.install_brain(M)
   PVP.install_lobby(M)
+  PVP.install_tactics(M)
   qpush(10, function() if M.state ~= "ended" then M.state = "running"; M.t = 0; M.grace = 100; M.live = 0; say("Fight! " .. ((M.limit > 0) and ("First to " .. M.limit .. " kills.") or "Practice: no score."))
     say(("Friends: Zeus pauses mods while a world is open to LAN. Open LAN with Allow Cheats ON, then run /tp @a %d %d %d"):format(M.spawn.x, M.spawn.y, M.spawn.z)) end end)
   return true
@@ -593,6 +594,11 @@ end
 -- BOT BRAIN (server side): Zeus pauses mods during LAN, so the bots' movement and attacks are plain command blocks. Every tick each
 -- mannequin walks toward the nearest survival player (stops at melee range, will not walk into walls, hops one-block steps) and hits
 -- on a cooldown with level-scaled damage. Works in LAN and for guests without the mod.
+-- LOW-END MODE: when the score #lo is 1 the expensive per-bot movement commands run only every second tick (#h alternates 0/1).
+local function G(c)
+  if c:sub(1, 8) == "execute " then return "execute if score #h pvpcd matches 0 " .. c:sub(9) end
+  return "execute if score #h pvpcd matches 0 run " .. c
+end
 function PVP.install_brain(m)
   local x, y, z = m.spawn.x + 1, m.spawn.y - 2, m.spawn.z
   local T = "@p[gamemode=survival]"
@@ -635,7 +641,7 @@ function PVP.install_brain(m)
     cmds[#cmds + 1] = ("team join pvpR%d @e[tag=pvpally,type=minecraft:iron_golem,team=]"):format(m.tid)
   end
   for _, L in ipairs(LEVEL) do
-    local tg = ("@e[tag=pvpL%d]"):format(L.lv)
+    local tg = ("@e[tag=pvpL%d,scores={pvpst=..4}]"):format(L.lv)
     local step = L.speed * 0.85
     cmds[#cmds + 1] = ("execute as %s at @s facing entity %s feet rotated ~ 0 if entity @p[gamemode=survival,distance=1.6..70] if block ^ ^ ^0.7 minecraft:air if block ^ ^1 ^0.7 minecraft:air run tp @s ^ ^ ^%.2f facing entity %s eyes"):format(tg, T, step, T)
     cmds[#cmds + 1] = ("execute as %s at @s facing entity %s feet rotated ~ 0 if entity @p[gamemode=survival,distance=1.6..70] unless block ^ ^ ^0.7 minecraft:air if block ^ ^1 ^0.7 minecraft:air if block ^ ^2 ^0.7 minecraft:air run tp @s ^ ^1.1 ^0.6 facing entity %s eyes"):format(tg, T, T)
@@ -649,8 +655,14 @@ function PVP.install_brain(m)
   cmds[#cmds + 1] = base:format(1) .. "unless block ^-0.7 ^1 ^0.2 minecraft:air run scoreboard players set @s pvpsd 0"
   cmds[#cmds + 1] = "execute as @e[tag=pvpbot,type=minecraft:mannequin,scores={pvpcd=0}] at @s if entity @p[gamemode=survival,distance=..2.7] run scoreboard players set @s pvpcd 20"
   cmds[#cmds + 1] = "scoreboard players remove @e[tag=pvpbot,type=minecraft:mannequin,scores={pvpcd=1..}] pvpcd 1"
+  for i, c in ipairs(cmds) do   -- gate the movement / hop / sidestep commands (they all end in "tp @s ^...")
+    if c:find("run tp @s ^", 1, true) then cmds[i] = G(c) end
+  end
+  table.insert(cmds, 1, "execute if score #h pvpcd matches 2.. run scoreboard players set #h pvpcd 0")
+  table.insert(cmds, 1, "execute if score #lo pvpcd matches 1 run scoreboard players add #h pvpcd 1")
+  PVP.lists = PVP.lists or {}; PVP.lists.brain = cmds
   m.brain = { x = x, y = y, z = z, n = #cmds }
-  qcmd("scoreboard objectives add pvpcd dummy", 1); qcmd("scoreboard objectives add pvpsd dummy", 1); qcmd("scoreboard players set #rdy pvpcd 0", 1); qcmd("scoreboard players set #pb pvpcd 0", 1); qcmd(("scoreboard players set #bw pvpcd %d"):format(m.n or 1), 1); qcmd(("scoreboard players set #lvl pvpcd %d"):format(m.cfg and m.cfg.level or 2), 1)
+  qcmd("scoreboard objectives add pvpcd dummy", 1); qcmd("scoreboard objectives add pvpsd dummy", 1); qcmd("scoreboard players set #rdy pvpcd 0", 1); qcmd("scoreboard players set #pb pvpcd 0", 1); qcmd(("scoreboard players set #bw pvpcd %d"):format(m.n or 1), 1); qcmd(("scoreboard players set #lvl pvpcd %d"):format(m.cfg and m.cfg.level or 2), 1); qcmd("scoreboard players set #sty pvpcd 1", 1); qcmd(("scoreboard players set #lo pvpcd %d"):format((m.cfg and m.cfg.lowend == 0) and 0 or 1), 1); qcmd("scoreboard players set #h pvpcd 0", 1); for _, o in ipairs({ "pvprn", "pvpst", "pvpeat", "pvpph", "pvppt", "pvphp", "pvplp" }) do qcmd("scoreboard objectives add " .. o .. " dummy", 1) end
   -- place the chain from the BOTTOM up and the repeating block last: a half-built chain (no cooldown block yet) would otherwise run
   -- every tick and spawn dozens of bots while it is still being installed
   for i = #cmds, 1, -1 do
@@ -678,10 +690,18 @@ function PVP.install_lobby(m)
     "execute if entity @a[scores={pvplobby=1}] run scoreboard players remove #bw pvpcd 1",
     "execute if entity @a[scores={pvplobby=2}] run scoreboard players add #bw pvpcd 1",
     "execute if score #bw pvpcd matches ..0 run scoreboard players set #bw pvpcd 1",
-    "execute if score #bw pvpcd matches 9.. run scoreboard players set #bw pvpcd 8",
+    "execute if score #bw pvpcd matches 5.. run scoreboard players set #bw pvpcd 4",
     "execute as @a[scores={pvplobby=3..7},limit=1] store result score #lvl pvpcd run scoreboard players get @s pvplobby",
     "execute if entity @a[scores={pvplobby=3..7}] run scoreboard players remove #lvl pvpcd 2",
     "execute if entity @a[scores={pvplobby=3..7}] run kill @e[tag=pvpbot,type=minecraft:mannequin]",
+    "execute if entity @a[scores={pvplobby=20}] run scoreboard players set #lo pvpcd 1",
+    "execute if entity @a[scores={pvplobby=21}] run scoreboard players set #lo pvpcd 0",
+    "execute if entity @a[scores={pvplobby=21}] run scoreboard players set #h pvpcd 0",
+    'execute if entity @a[scores={pvplobby=20}] run tellraw @a {"text":"[PvP] Low-end mode ON: bots think every 2nd tick (slower, lighter)","color":"gold"}',
+    'execute if entity @a[scores={pvplobby=21}] run tellraw @a {"text":"[PvP] Low-end mode OFF","color":"gold"}',
+    "execute as @a[scores={pvplobby=11..18},limit=1] store result score #sty pvpcd run scoreboard players get @s pvplobby",
+    "execute if entity @a[scores={pvplobby=11..18}] run scoreboard players remove #sty pvpcd 10",
+    "execute if entity @a[scores={pvplobby=11..18}] run kill @e[tag=pvpbot,type=minecraft:mannequin]",
     "execute if score #bn pvpcd > #bw pvpcd run kill @e[tag=pvpbot,type=minecraft:mannequin,limit=1]",
   }
   for _, L in ipairs(LEVEL) do   -- gear a freshly summoned bot for the selected level
@@ -697,14 +717,41 @@ function PVP.install_lobby(m)
       end
     end
   end
+  -- combat STYLE of each new bot (1 Sword, 2 Axe, 3 Mace, 4 Elytra mace, 5 Pot, 6 Crystal, 7 Cart; lobby 8 = mixed: random per bot)
+  local P = "execute as @e[tag=pvpnew,type=minecraft:mannequin] "
+  cmds[#cmds + 1] = P .. "run scoreboard players operation @s pvpst = #sty pvpcd"
+  -- Mixed (8): a random style per bot among the offered ones (Sword, Axe, Pot); only the bots marked here are remapped
+  cmds[#cmds + 1] = P .. "if score @s pvpst matches 8 run tag @s add pvpmix"
+  cmds[#cmds + 1] = P .. "if entity @s[tag=pvpmix] store result score @s pvpst run random value 1..3"
+  cmds[#cmds + 1] = P .. "if entity @s[tag=pvpmix] if score @s pvpst matches 3 run scoreboard players set @s pvpst 5"
+  cmds[#cmds + 1] = P .. "run tag @s remove pvpmix"
+  for _, o in ipairs({ "pvpeat", "pvpph", "pvppt", "pvpsd", "pvplp" }) do cmds[#cmds + 1] = P .. ("run scoreboard players set @s %s 0"):format(o) end
+  for _, L in ipairs(LEVEL) do
+    cmds[#cmds + 1] = P .. ("if score @s pvpst matches 2 if score #lvl pvpcd matches %d run item replace entity @s weapon.mainhand with minecraft:%s_axe"):format(L.lv, (L.weapon:gsub("_sword", "")))
+  end
+  cmds[#cmds + 1] = P .. "if score @s pvpst matches 3..4 run item replace entity @s weapon.mainhand with minecraft:mace"
+  cmds[#cmds + 1] = P .. "if score @s pvpst matches 4 run item replace entity @s armor.chest with minecraft:elytra"
+  cmds[#cmds + 1] = P .. "if score @s pvpst matches 5 run item replace entity @s weapon.mainhand with minecraft:splash_potion"
+  cmds[#cmds + 1] = P .. "if score @s pvpst matches 6 run item replace entity @s weapon.mainhand with minecraft:end_crystal"
+  cmds[#cmds + 1] = P .. "if score @s pvpst matches 7 run item replace entity @s weapon.mainhand with minecraft:tnt_minecart"
   cmds[#cmds + 1] = "tag @e[tag=pvpnew,type=minecraft:mannequin] remove pvpnew"
   for i, nm in ipairs(names) do
     cmds[#cmds + 1] = ('execute if entity @a[scores={pvplobby=1..7}] if score #lvl pvpcd matches %d run tellraw @a ["",{"text":"[PvP] Level %s, bots ","color":"gold"},{"score":{"name":"#bw","objective":"pvpcd"}}]'):format(i, nm)
   end
+  local stynames = { "Sword", "Axe", "Mace", "Elytra mace", "Pot", "Crystal", "Cart", "Mixed" }
+  local menu2 = '["",{"text":"[PvP Style] ","color":"gold"}'
+  for i, nm in ipairs(stynames) do if i == 1 or i == 2 or i == 5 or i == 8 then menu2 = menu2 .. (',{"text":" [%s]","color":"aqua",%s}'):format(nm, click(i + 10)) end end   -- Android limits: only Sword, Axe, Pot and Mixed are offered (Crystal and Cart cost the most server time; Mace / Elytra mace do not work)
+  menu2 = menu2 .. (',{"text":"  [Low-end ON]","color":"gray",%s},{"text":" [OFF]","color":"gray",%s}'):format(click(20), click(21)) .. ']'
+  for i, nm in ipairs(stynames) do
+    cmds[#cmds + 1] = ('execute if entity @a[scores={pvplobby=11..18}] if score #sty pvpcd matches %d run tellraw @a {"text":"[PvP] Style: %s","color":"gold"}'):format(i, nm)
+  end
+  cmds[#cmds + 1] = "tellraw @a[scores={pvplobby=10}] " .. menu2
+  cmds[#cmds + 1] = "tellraw @a[tag=!pvpmenu] " .. menu2
   cmds[#cmds + 1] = "tellraw @a[scores={pvplobby=10}] " .. menu
   cmds[#cmds + 1] = "tellraw @a[tag=!pvpmenu] " .. menu
   cmds[#cmds + 1] = "tag @a[tag=!pvpmenu] add pvpmenu"
   cmds[#cmds + 1] = "scoreboard players set @a[scores={pvplobby=1..}] pvplobby 0"
+  PVP.lists = PVP.lists or {}; PVP.lists.lobby = cmds
   m.lobby = { x = x, y = y, z = z, n = #cmds }
   qcmd("scoreboard objectives add pvplobby trigger", 1)
   for i = #cmds, 1, -1 do   -- bottom-up, repeating block last (see install_brain)
@@ -712,6 +759,88 @@ function PVP.install_lobby(m)
     qcmd(("setblock %d %d %d minecraft:%s[facing=down]{auto:1b,Command:'%s'}"):format(x, y - (i - 1), z, blk, cmds[i]), 1)
   end
   qpush(1, function() log("PVP-LOBBY-INSTALLED n=" .. #cmds) end)
+end
+
+-- COMBAT TACTICS (server side). Honest labels: sprint = a faster step when far; strafe = lateral steps with a random side switch;
+-- S-tap = a short step back right after a hit and W-tap = the re-engage step (an imitation of the input tricks, not real key input);
+-- eating = golden-apple effects when low (Hard and up); axe = a heavier second hit; mace / elytra mace = leap then a slam on landing;
+-- pot = REAL thrown harming splash potions; crystal / cart = a real end crystal / minecart is placed on you as a telegraph and the
+-- explosion is simulated (damage + particles, no block damage, so the arena survives).
+function PVP.install_tactics(m)
+  local x, y, z = m.spawn.x + 3, m.spawn.y - 2, m.spawn.z
+  local T = "@p[gamemode=survival]"
+  local B = "@e[tag=pvpbot,type=minecraft:mannequin"
+  local function bt(sel, cond, run)   -- run `run` as each matching bot, standing at it, facing the nearest survival player (pitch 0)
+    return ("execute as %s%s] at @s facing entity %s feet rotated ~ 0 %s run %s"):format(B, sel ~= "" and ("," .. sel) or "", T, cond, run)
+  end
+  local face = " facing entity " .. T .. " eyes"
+  local fwd = function(d) return ("if block ^ ^ ^0.7 minecraft:air if block ^ ^1 ^0.7 minecraft:air") end
+  local cmds = {
+    ("execute as %s] store result score @s pvprn run random value 0..29"):format(B),
+    ("execute as %s,scores={pvprn=0,pvpsd=1}] run scoreboard players set @s pvpsd 2"):format(B),
+    ("execute as %s,scores={pvprn=0,pvpsd=0}] run scoreboard players set @s pvpsd 1"):format(B),
+    ("execute as %s,scores={pvpsd=2}] run scoreboard players set @s pvpsd 0"):format(B),
+    -- sprint: extra forward step when the player is far (melee styles)
+    bt("scores={pvpst=..4,pvpcd=0}", "if entity " .. T:gsub("%]", ",distance=5..70]") .. " " .. fwd(), "tp @s ^ ^ ^0.07" .. face),
+    -- strafe (sword / axe) while circling in range
+    bt("scores={pvpst=1..2,pvpsd=0}", "if entity " .. T:gsub("%]", ",distance=1.8..4.5]") .. " if block ^0.7 ^ ^ minecraft:air", "tp @s ^0.11 ^ ^" .. face),
+    bt("scores={pvpst=1..2,pvpsd=1}", "if entity " .. T:gsub("%]", ",distance=1.8..4.5]") .. " if block ^-0.7 ^ ^ minecraft:air", "tp @s ^-0.11 ^ ^" .. face),
+    -- S-tap right after a hit, W-tap (re-engage with a burst) a few ticks later
+    bt("scores={pvpst=1..2,pvpcd=17..19}", "if entity " .. T:gsub("%]", ",distance=..3.4]") .. " if block ^ ^ ^-0.7 minecraft:air", "tp @s ^ ^ ^-0.2" .. face),
+    bt("scores={pvpst=1..2,pvpcd=11..15}", "if entity " .. T:gsub("%]", ",distance=1.6..5]") .. " " .. fwd(), "tp @s ^ ^ ^0.22" .. face),
+    -- axe: heavier follow-up hit
+    ("execute as %s,scores={pvpst=2,pvpcd=19}] at @s if entity @p[gamemode=survival,distance=..3] run damage @p[gamemode=survival,distance=..3] 2 minecraft:mob_attack by @s"):format(B),
+    -- eating (Hard and up): when low on health, golden-apple effects, a pause and the eating sound
+    ("execute as %s,tag=!pvpL1,tag=!pvpL2,scores={pvprn=0,pvpeat=0}] store result score @s pvphp run data get entity @s Health"):format(B),
+    ("execute as %s,scores={pvphp=..7,pvpeat=0}] at @s run particle minecraft:item minecraft:golden_apple ~ ~1.4 ~ 0.2 0.2 0.2 0.05 12"):format(B),
+    ("execute as %s,scores={pvphp=..7,pvpeat=0}] at @s run playsound minecraft:entity.generic.eat hostile @a ~ ~ ~ 1 1"):format(B),
+    ("execute as %s,scores={pvphp=..7,pvpeat=0}] run effect give @s minecraft:regeneration 5 1 true"):format(B),
+    ("execute as %s,scores={pvphp=..7,pvpeat=0}] run effect give @s minecraft:absorption 60 1 true"):format(B),
+    ("execute as %s,scores={pvphp=..7,pvpeat=0}] run scoreboard players set @s pvpcd 30"):format(B),
+    ("execute as %s,scores={pvphp=..7,pvpeat=0}] run scoreboard players set @s pvpeat 300"):format(B),
+    ("execute as %s,scores={pvphp=..7}] run scoreboard players set @s pvphp 99"):format(B),
+    ("scoreboard players remove %s,scores={pvpeat=1..}] pvpeat 1"):format(B),
+    -- mace (3) / elytra mace (4): leap when the player is 3.5..10 away, glide toward them, slam on landing
+    bt("scores={pvpst=3..4,pvppt=0,pvpcd=0,pvpph=0}", "if entity " .. T:gsub("%]", ",distance=3.5..10]") .. " if block ~ ~9 ~ minecraft:air if block ~ ~13 ~ minecraft:air", "scoreboard players set @s pvplp 1"),
+    bt("scores={pvpst=3..4,pvplp=1}", "", "scoreboard players set @s pvppt 90"),
+    bt("scores={pvpst=3,pvplp=1}", "", "tp @s ^ ^7 ^1.5" .. face),
+    bt("scores={pvpst=4,pvplp=1}", "", "tp @s ^ ^11 ^3" .. face),
+    bt("scores={pvpst=3,pvplp=1}", "", "scoreboard players set @s pvpph 16"),
+    bt("scores={pvpst=4,pvplp=1}", "", "scoreboard players set @s pvpph 22"),
+    ("execute as %s,scores={pvplp=1}] run scoreboard players set @s pvplp 0"):format(B),
+    bt("scores={pvpst=3..4,pvpph=2..22}", "if entity " .. T:gsub("%]", ",distance=1.2..14]") .. "", "tp @s ^ ^ ^0.3" .. face),
+    ("execute as %s,scores={pvpst=3..4,pvpph=1}] at @s if entity @p[gamemode=survival,distance=..4] run damage @p[gamemode=survival,distance=..4] 10 minecraft:mob_attack by @s"):format(B),
+    ("execute as %s,scores={pvpst=3..4,pvpph=1}] at @s run particle minecraft:explosion ~ ~0.2 ~ 0.6 0.1 0.6 0 8"):format(B),
+    ("execute as %s,scores={pvpst=3..4,pvpph=1}] at @s run playsound minecraft:item.mace.smash_ground hostile @a ~ ~ ~ 1 1"):format(B),
+    ("scoreboard players remove %s,scores={pvpph=1..}] pvpph 1"):format(B),
+    -- ranged styles keep their distance: approach beyond 9, back off inside 4, strafe in between
+    bt("scores={pvpst=5..7}", "if entity " .. T:gsub("%]", ",distance=9..70]") .. " " .. fwd(), "tp @s ^ ^ ^0.2" .. face),
+    bt("scores={pvpst=5..7}", "if entity " .. T:gsub("%]", ",distance=..4]") .. " if block ^ ^ ^-0.7 minecraft:air", "tp @s ^ ^ ^-0.2" .. face),
+    bt("scores={pvpst=5..7,pvpsd=0}", "if entity " .. T:gsub("%]", ",distance=4..9]") .. " if block ^0.7 ^ ^ minecraft:air", "tp @s ^0.1 ^ ^" .. face),
+    bt("scores={pvpst=5..7,pvpsd=1}", "if entity " .. T:gsub("%]", ",distance=4..9]") .. " if block ^-0.7 ^ ^ minecraft:air", "tp @s ^-0.1 ^ ^" .. face),
+    -- pot: a REAL harming splash potion dropped on the player (cooldown 2.5 s)
+    ("execute as %s,scores={pvpst=5,pvppt=0}] at @s if entity %s at %s run summon minecraft:splash_potion ~ ~2.5 ~ {Item:{id:\"minecraft:splash_potion\",count:1,components:{\"minecraft:potion_contents\":{potion:\"minecraft:harming\"}}}}"):format(B, T:gsub("%]", ",distance=3..14]"), T),
+    ("execute as %s,scores={pvpst=5,pvppt=0}] at @s if entity %s run scoreboard players set @s pvppt 50"):format(B, T:gsub("%]", ",distance=3..14]")),
+    -- crystal (6) / cart (7): place the telegraph on the player, detonate (simulated) 0.8 s later
+    ("execute as %s,scores={pvpst=6,pvppt=0}] at @s if entity %s at %s run summon minecraft:end_crystal ~ ~ ~ {Tags:[\"pvpbomb\"],ShowBottom:0b}"):format(B, T:gsub("%]", ",distance=2..9]"), T),
+    ("execute as %s,scores={pvpst=7,pvppt=0}] at @s if entity %s at %s run summon minecraft:minecart ~ ~ ~ {Tags:[\"pvpbomb\"]}"):format(B, T:gsub("%]", ",distance=2..9]"), T),
+    ("execute as %s,scores={pvpst=6..7,pvppt=0}] at @s if entity %s run scoreboard players set @s pvppt 70"):format(B, T:gsub("%]", ",distance=2..9]")),
+    "scoreboard players add @e[tag=pvpbomb] pvpph 1",
+    "execute as @e[tag=pvpbomb,scores={pvpph=1}] at @s run playsound minecraft:entity.tnt.primed hostile @a ~ ~ ~ 1 1",
+    "execute as @e[tag=pvpbomb,scores={pvpph=16..}] at @s run damage @a[gamemode=survival,distance=..4.5] 9 minecraft:explosion",
+    "execute as @e[tag=pvpbomb,scores={pvpph=16..}] at @s run particle minecraft:explosion ~ ~0.5 ~ 1 0.6 1 0 14",
+    "execute as @e[tag=pvpbomb,scores={pvpph=16..}] at @s run playsound minecraft:entity.generic.explode hostile @a ~ ~ ~ 1 1",
+    "kill @e[tag=pvpbomb,scores={pvpph=16..}]",
+    ("scoreboard players remove %s,scores={pvppt=1..}] pvppt 1"):format(B),
+  }
+  for i, c in ipairs(cmds) do if c:find("run tp @s ^", 1, true) then cmds[i] = G(c) end end
+  PVP.lists = PVP.lists or {}; PVP.lists.tact = cmds
+  m.tact = { x = x, y = y, z = z, n = #cmds }
+  for i = #cmds, 1, -1 do
+    local blk = (i == 1) and "repeating_command_block" or "chain_command_block"
+    qcmd(("setblock %d %d %d minecraft:%s[facing=down]{auto:1b,Command:'%s'}"):format(x, y - (i - 1), z, blk, cmds[i]), 1)
+  end
+  qpush(1, function() log("PVP-TACTICS-INSTALLED n=" .. #cmds) end)
 end
 -- TEST HELPER (/pvp aim): server-side "player bots" for automated two-client tests. A repeating command block makes every player face the
 -- nearest husk each tick (the classic `facing` + `tp ~ ~ ~ ~ ~` trick) and another gives each new player an iron kit once.
@@ -737,6 +866,7 @@ end
 function PVP.remove_buttons(m)
   if not m or not m.btn or m.btn.removed then return end
   m.btn.removed = true
+  if m.tact then qcmd(("fill %d %d %d %d %d %d minecraft:air"):format(m.tact.x, m.tact.y - m.tact.n + 1, m.tact.z, m.tact.x, m.tact.y, m.tact.z), 1); for _, o in ipairs({ "pvprn", "pvpst", "pvpeat", "pvpph", "pvppt", "pvphp", "pvplp" }) do qcmd("scoreboard objectives remove " .. o, 1) end; qcmd("kill @e[tag=pvpbomb]", 1); m.tact = nil end
   if m.lobby then qcmd(("fill %d %d %d %d %d %d minecraft:air"):format(m.lobby.x, m.lobby.y - m.lobby.n + 1, m.lobby.z, m.lobby.x, m.lobby.y, m.lobby.z), 1); qcmd("scoreboard objectives remove pvplobby", 1); qcmd("tag @a remove pvpmenu", 1); m.lobby = nil end
   if m.brain then qcmd(("fill %d %d %d %d %d %d minecraft:air"):format(m.brain.x, m.brain.y - m.brain.n + 1, m.brain.z, m.brain.x, m.brain.y, m.brain.z), 1); qcmd("scoreboard objectives remove pvpcd", 1); qcmd("scoreboard objectives remove pvpsd", 1); m.brain = nil end
   if m.aim then qcmd(("fill %d %d %d %d %d %d minecraft:air"):format(m.aim.x, m.aim.y - m.aim.n + 1, m.aim.z, m.aim.x, m.aim.y, m.aim.z), 1); qcmd("tag @a remove pvpkit", 1) end
@@ -1088,7 +1218,7 @@ local function match_tick()
   if not M or M.state ~= "running" then return end
   M.t = M.t + 1
   if M.t == 170 then
-    for _, b in ipairs(list_bots()) do log(("PVP-BOT name=%s type=%s hp=%s"):format(tostring(b.name), tostring(b.type), tostring(b.health))) end
+    for _, b in ipairs(list_bots()) do log(("PVP-BOT name=%s type=%s hp=%s x=%s y=%s z=%s"):format(tostring(b.name), tostring(b.type), tostring(b.health), tostring(b.x), tostring(b.y), tostring(b.z))) end
     local okj, js = pcall(function() return json.encode(player.inventory()) end)
     log("PVP-INV " .. tostring(okj and js or "n/a"):sub(1, 700))
     if okj == false then local o2, j2 = pcall(function() return tostring(player.inventory) end); log("PVP-INV-ALT " .. tostring(j2)) end
@@ -1216,8 +1346,26 @@ pcall(function() commands.register("pvp", function(args)
   elseif a:find("blk") then   -- test helper: /pvp blk dx dy dz  logs the block at an arena-relative position
     local dx, dy, dz = a:match("blk%s+(%-?%d+)%s+(%-?%d+)%s+(%-?%d+)")
     if M and M.ox and dx then local ok, b = pcall(world.block, M.ox + tonumber(dx), M.oy + tonumber(dy), M.oz + tonumber(dz)); log(("PVP-BLK %s %s %s = %s"):format(dx, dy, dz, tostring(ok and b or "error"))) end
+  elseif a:find("validate") then   -- TEST HELPER: run every generated command once through the real parser; errors show in chat after a VAL marker
+    local n = 0
+    pcall(chat.command, "gamerule send_command_feedback true")
+    for _, nm in ipairs({ "tact" }) do
+      for i, c in ipairs((PVP.lists or {})[nm] or {}) do
+        if true then
+        n = n + 1
+        local idx, name = i, nm
+        qpush(14, function() log(("PVP-VAL %s %d"):format(name, idx)); log("PVP-VALCMD " .. c); pcall(chat.command, c) end)
+        end
+      end
+    end
+    qpush(5, function() log("PVP-VAL-END " .. n); pcall(chat.command, "gamerule send_command_feedback false") end)
+  elseif a:find("tactstat") then   -- TEST HELPER: style / cooldown / phase of the nearest bot, number of live bombs
+    local function sc(o) return '{"score":{"name":"@e[tag=pvpbot,type=minecraft:mannequin,limit=1,sort=nearest]","objective":"' .. o .. '"}}' end
+    pcall(chat.command, 'tellraw @s ["TACTSTAT st=",' .. sc("pvpst") .. ',"pt=",' .. sc("pvppt") .. ',"ph=",' .. sc("pvpph") .. ',"eat=",' .. sc("pvpeat") .. ',"cd=",' .. sc("pvpcd") .. ',"hp=",' .. sc("pvphp") .. ']')
+  elseif a:find("tickq") then   -- TEST HELPER: server ms per tick
+    pcall(chat.command, "gamerule send_command_feedback true"); pcall(chat.command, "tick query"); qpush(20, function() pcall(chat.command, "gamerule send_command_feedback false") end)
   elseif a:find("brainstat") then   -- TEST HELPER: print the server-side bot counter, cooldown and spawn index
-    pcall(chat.command, 'tellraw @s [{"text":"BRAINSTAT n="},{"score":{"name":"#bn","objective":"pvpcd"}},{"text":" cool="},{"score":{"name":"#bc","objective":"pvpcd"}},{"text":" k="},{"score":{"name":"#bk","objective":"pvpcd"}},{"text":" want="},{"score":{"name":"#bw","objective":"pvpcd"}},{"text":" lvl="},{"score":{"name":"#lvl","objective":"pvpcd"}}]')
+    pcall(chat.command, 'tellraw @s [{"text":"BRAINSTAT n="},{"score":{"name":"#bn","objective":"pvpcd"}},{"text":" cool="},{"score":{"name":"#bc","objective":"pvpcd"}},{"text":" k="},{"score":{"name":"#bk","objective":"pvpcd"}},{"text":" want="},{"score":{"name":"#bw","objective":"pvpcd"}},{"text":" lvl="},{"score":{"name":"#lvl","objective":"pvpcd"}},{"text":" lowend="},{"score":{"name":"#lo","objective":"pvpcd"}}]')
   elseif a:find("aim") and not a:find("autooff") then if M and M.spawn then PVP.install_aim(M) end
   elseif a:find("autooff") then if M then M.auto = nil end
   elseif a:find("auto") then   -- test autopilot for parkour (see auto_tick)
