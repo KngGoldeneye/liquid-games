@@ -70,3 +70,6 @@ LAN buttons (trigger objective + hidden command blocks + clickable chat) verifie
 
 ## Android injection + two-client LAN match
 Zeus-only mod preinstall written for Android (PvpModInjector + GamesActivity hook + bundled asset), 127 JVM tests pass (10 new), APK builds with the asset; runtime on a device NOT TESTED. Two real clients over the real relay: guest joined and was placed in the arena by the server-side button, shared scoreboard showed the host's 3 kills; guest scored 0 in that run; automation is bots driving real clients, not humans. Earlier Kotlin storage classes now compile but still have no unit tests. Nothing committed, staged or pushed.
+
+## v0.5 bots and close-out
+Arena bots are now mannequins driven by a server-side command-block brain (see zeus-mod/FINDINGS.md "v0.5"). Final report: PVP_FINAL_REPORT.md.

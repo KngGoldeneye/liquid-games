@@ -20,13 +20,51 @@ chat = { command = function(c)
   local x, y, z = c:match('^tp @s (%-?[%d%.]+) (%-?[%d%.]+) (%-?[%d%.]+)'); if x then PX, PY, PZ = tonumber(x), tonumber(y), tonumber(z) end
   local ty, sx, sy, sz = c:match('^summon minecraft:(%S+) (%-?%d+) (%-?%d+) (%-?%d+)')
   if ty then local nm = c:match('PvP (%a+[^"]*)%)?\\"'); ent_add(c:find('PvP Ally') and 'PvP Ally' or 'PvP Bot (x)', 'minecraft:' .. ty, tonumber(sx), tonumber(sy), tonumber(sz)) end
+  if c == 'kill @e[tag=pvpbot]' then for i = #ENTS, 1, -1 do if ENTS[i].name:find('PvP') then table.remove(ENTS, i) end end end
   local k = c:match('^kill (%S+)'); if k then ent_del(k) end
 end, print = function() end }
+-- stand-in for the server-side brain command blocks that top bots/allies up (the harness cannot run command blocks)
+SIM = {}
+function sim_step()
+  local last_brain, last_kill = 0, 0
+  for i = #CMDS, 1, -1 do
+    local c = CMDS[i]
+    if last_brain == 0 and c:find('repeating_command_block%[facing=down%]', 1) and c:find('pvpcd', 1, true) then last_brain = i end
+    if last_kill == 0 and c == 'kill @e[tag=pvpbot]' then last_kill = i end
+    if last_brain ~= 0 and last_kill ~= 0 then break end
+  end
+  if last_brain == 0 or last_brain < last_kill then SIM = {}; return end
+  if not SIM.ready or SIM.n ~= #CMDS then
+    local old = SIM.p or {}
+    SIM = { ready = true, n = #CMDS, p = {} }
+    for i = last_kill + 1, #CMDS do
+      local pf, want, k, sm = CMDS[i]:match("Command:'execute if score #rdy pvpcd matches 1 if score #(%a)n pvpcd matches %.%.(%d+) if score #%ac pvpcd matches 0 if score #%ak pvpcd matches (%d+) run (summon [^']*)'}")
+      if not pf then
+        local pf2, k2, sm2 = CMDS[i]:match("Command:'execute if score #rdy pvpcd matches 1 if score #(%a)n pvpcd < #%aw pvpcd if score #%ac pvpcd matches 0 if score #%ak pvpcd matches (%d+) run (summon [^']*)'}")
+        if pf2 then
+          pf, k, sm = pf2, k2, sm2
+          for j = #CMDS, 1, -1 do local w = CMDS[j]:match('^scoreboard players set #bw pvpcd (%d+)'); if w then want = tonumber(w) - 1; break end end
+        end
+      end
+      if pf then
+        local P = SIM.p[pf] or { want = tonumber(want), cool = (old[pf] and old[pf].cool) or 0, k = (old[pf] and old[pf].k) or 0, sm = {}, np = 0 }
+        SIM.p[pf] = P; P.sm[tonumber(k)] = sm; P.np = P.np + 1
+      end
+    end
+  end
+  for pf, P in pairs(SIM.p) do
+    if P.cool > 0 then P.cool = P.cool - 1 end
+    local n = 0; local nm = (pf == 'b') and 'PvP Bot' or 'PvP Ally'
+    for _, e in ipairs(ENTS) do if e.name:find(nm, 1, true) then n = n + 1 end end
+    if n <= P.want and P.cool == 0 and P.sm[P.k] then chat.command(P.sm[P.k]); P.k = (P.k + 1) % P.np; P.cool = 12 end
+  end
+end
 CMDS = {}
 PX, PY, PZ, HP, INV, ENTS, PLAYERS = 0.5, 70, 0.5, 20, {}, {}, {}
 player = { x = function() return PX end, y = function() return PY end, z = function() return PZ end, health = function() return HP end, gamemode = function() return "creative" end, name = function() return "T" end, inventory = function() return INV end }
-world = { entities = function() return ENTS end, players = function() return PLAYERS end, block = function() return "minecraft:gold_block" end }
-function tick(n) for i = 1, n do for _, f in ipairs(EV.tick or {}) do f() end end end
+HIDE = false
+world = { entities = function() if HIDE then return {} end return ENTS end, players = function() return PLAYERS end, block = function() return "minecraft:gold_block" end }
+function tick(n) for i = 1, n do for _, f in ipairs(EV.tick or {}) do f() end; sim_step() end end
 function lastlog(pat) for i = #LOGS, 1, -1 do if LOGS[i]:find(pat, 1, true) then return LOGS[i] end end end
 function hasl(pat) return lastlog(pat) ~= nil end
 function cmdhas(pat) for i = #CMDS, 1, -1 do if CMDS[i]:find(pat, 1, true) then return CMDS[i] end end end
@@ -176,9 +214,17 @@ reset(); P.start(L.table_from({'game': 2, 'arena': 1, 'bots': 4, 'level': 2}))
 L.execute("tick(1500)")
 check(L.eval("cmdhas('team add pvpR') ~= nil") and L.eval("cmdhas('friendlyFire false') ~= nil"), 'team: red team created with friendly fire off')
 nb = L.eval("(function() local n = 0; for _, c in ipairs(CMDS) do if c:find('command_block%[facing=down%]') then n = n + 1 end end; return n end)()")
+nbrain = L.eval("(function() local n = 0; for _, c in ipairs(CMDS) do if (c:find('pvpcd') or c:find('pvpL') or c:find('pvpsd') or c:find('tag=pvp', 1, true) or c:find('pvplobby', 1, true) or c:find('pvpmenu', 1, true) or c:find('pvpnew', 1, true)) and c:find('command_block%[facing=down%]') then n = n + 1 end end; return n end)()")
+check(L.eval("(function() for _, c in ipairs(CMDS) do if c:find('%]%[') then return false end end; return true end)()"), 'no generated command has a malformed double selector (][)')
+lob = L.eval("(function() local n, lv, clicks = 0, 0, 0; for _, c in ipairs(CMDS) do if c:find('command_block%[facing=down%]') and c:find('pvplobby', 1, true) then n = n + 1 end; if c:find('item replace entity @s weapon.mainhand', 1, true) then lv = lv + 1 end; if c:find('tellraw @a[tag=!pvpmenu]', 1, true) and c:find('^setblock') then for _ in c:gmatch('click_event') do clicks = clicks + 1 end end end; return n .. ',' .. lv .. ',' .. clicks end)()")
+lob_n, lob_lv, lob_clicks = [int(v) for v in lob.split(',')]
+check(lob_n >= 10 and lob_lv >= 5 and lob_clicks >= 7, f'chat lobby: trigger column installed ({lob_n} blocks), gear for all levels ({lob_lv} weapon commands), menu has {lob_clicks} clickable options (bots -/+ and 5 levels)')
+check(L.eval("cmdhas('Tags:[\\\"pvpbot\\\",\\\"pvpnew\\\"]') ~= nil"), 'bots are summoned generic (pvpnew) and geared by the lobby column')
+check(nbrain >= 23 and L.eval("cmdhas('damage @p[gamemode=survival') ~= nil") and L.eval("cmdhas('tp @s ^ ^ ^') ~= nil"), f'bot brain: walk/hop/attack command blocks installed ({nbrain} blocks)')
+nb = nb - L.eval("(function() local n = 0; for _, c in ipairs(CMDS) do if (c:find('pvpcd') or c:find('pvpL') or c:find('pvpsd') or c:find('tag=pvp', 1, true) or c:find('pvplobby', 1, true) or c:find('pvpmenu', 1, true) or c:find('pvpnew', 1, true)) and c:find('command_block%[facing=down%]') then n = n + 1 end end; return n end)()")
 check(nb == 8 and L.eval("cmdhas('objectives add pvpgo trigger') ~= nil") and L.eval("cmdhas('click_event') ~= nil"), f'LAN buttons: trigger objective + 8 command blocks + clickable chat message ({nb} blocks)')
 check(L.eval("cmdhas('summon minecraft:iron_golem') ~= nil") and L.eval("cmdhas('PlayerCreated:1b') ~= nil"), 'team: iron-golem allies summoned as player-created')
-check(L.eval("cmdhas('summon minecraft:husk') ~= nil"), 'team: enemy bots summoned')
+check(L.eval("cmdhas('summon minecraft:mannequin') ~= nil") and L.eval("cmdhas('profile:{texture') ~= nil"), 'team: enemy bots summoned as player-like mannequins')
 n_allies = L.eval("(function() local n = 0; for _, e in ipairs(ENTS) do if e.name == 'PvP Ally' then n = n + 1 end end; return n end)()")
 n_bots = L.eval("(function() local n = 0; for _, e in ipairs(ENTS) do if e.name:find('PvP Bot') then n = n + 1 end end; return n end)()")
 check(n_allies == 2 and n_bots == 4, f'team: 4 enemies -> exactly 2 allies and 4 bots alive (allies {n_allies}, bots {n_bots})')
@@ -187,6 +233,12 @@ check(L.eval("_G.PVP_ARENA.match.kills") == 1, 'team: an enemy bot disappearing 
 L.execute("for i = #ENTS, 1, -1 do if ENTS[i].name == 'PvP Ally' then table.remove(ENTS, i); break end end; tick(260)")
 n_allies2 = L.eval("(function() local n = 0; for _, e in ipairs(ENTS) do if e.name == 'PvP Ally' then n = n + 1 end end; return n end)()")
 check(L.eval("_G.PVP_ARENA.match.kills") == 1 and n_allies2 == 2, f'team: a lost ally is replaced and never scores a kill (allies {n_allies2})')
+# regression: bots out of the client's tracking range (entity list empty) must never cause extra spawns or kills
+k0 = L.eval("_G.PVP_ARENA.state and 0 or 0")
+L.execute("HIDE = true; tick(1200); HIDE = false")
+hb = L.eval("(function() local n = 0; for _, e in ipairs(ENTS) do if e.name:find('PvP Bot') then n = n + 1 end end; return n end)()")
+ha = L.eval("(function() local n = 0; for _, e in ipairs(ENTS) do if e.name == 'PvP Ally' then n = n + 1 end end; return n end)()")
+check(hb == 4 and ha == 2, f'bots/allies hidden from the client list for 60 s: real counts stay at the configured 4 bots / 2 allies (bots {hb}, allies {ha})')
 stop()
 check(L.eval("cmdhas('team remove pvpR') ~= nil"), 'team: teams removed on stop')
 check(L.eval("cmdhas('objectives remove pvpgo') ~= nil") and L.eval("cmdhas('tag @a remove pvpseen') ~= nil"), 'LAN buttons: objective, tag and command blocks removed on stop')

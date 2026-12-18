@@ -277,6 +277,9 @@ local LEVEL = {
   { name = "Nightmare", hp = 44, speed = 0.33, dmg = 6, weapon = "netherite_sword", armor = "netherite" },
 }
 PVP.LEVEL = LEVEL
+for i, L in ipairs(LEVEL) do L.lv = i end
+local SKINS = { "steve", "alex", "ari", "efe", "kai", "makena", "noor", "sunny", "zuri" }   -- vanilla player skins (asset ids: no network lookup)
+local skin_n = 0
 local KILL_LIMIT = { 3, 10, 0 }          -- per mode: duel, ffa, practice(0 = endless)
 
 -- ONE fixed remote site for every arena and course in a world (never relative to where you stand): Minecraft keeps every chunk it
@@ -323,12 +326,23 @@ local function give_player_gear(g, who)
 end
 
 local function bot_command(L, x, y, z, follow, persist)
+  if L == nil then   -- generic arena bot: gear, health, level tag and name are applied right after the summon by PVP.install_lobby
+    skin_n = skin_n + 1
+    return ("summon minecraft:mannequin %d %d %d {Tags:[\"pvpbot\",\"pvpnew\"],CustomName:\"PvP Bot\",CustomNameVisible:1b,hide_description:1b,profile:{texture:\"minecraft:entity/player/wide/%s\"}}")
+      :format(x, y, z, SKINS[(skin_n - 1) % #SKINS + 1])
+  end
   local eq = ("mainhand:{id:\"minecraft:%s\",count:1}"):format(L.weapon)
   if L.armor then
     eq = eq .. (",head:{id:\"minecraft:%s_helmet\",count:1},chest:{id:\"minecraft:%s_chestplate\",count:1},legs:{id:\"minecraft:%s_leggings\",count:1},feet:{id:\"minecraft:%s_boots\",count:1}"):format(L.armor, L.armor, L.armor, L.armor)
   end
-  return ("summon minecraft:husk %d %d %d {CustomName:'\"PvP Bot (%s)\"',PersistenceRequired:%db,CanPickUpLoot:0b,equipment:{%s},attributes:[{id:\"minecraft:max_health\",base:%d},{id:\"minecraft:movement_speed\",base:%.2f},{id:\"minecraft:attack_damage\",base:%d},{id:\"minecraft:follow_range\",base:%d}],Health:%df}")
-    :format(x, y, z, L.name, (persist == false) and 0 or 1, eq, L.hp, L.speed, L.dmg, follow or 48, L.hp)
+  if follow then   -- manhunt hunters chase across real terrain: they need vanilla pathfinding, so they stay husks
+    return ("summon minecraft:husk %d %d %d {Tags:[\"pvpbot\"],CustomName:\"PvP Bot (%s)\",PersistenceRequired:%db,CanPickUpLoot:0b,equipment:{%s},attributes:[{id:\"minecraft:max_health\",base:%d},{id:\"minecraft:movement_speed\",base:%.2f},{id:\"minecraft:attack_damage\",base:%d},{id:\"minecraft:follow_range\",base:%d}],Health:%df}")
+      :format(x, y, z, L.name, (persist == false) and 0 or 1, eq, L.hp, L.speed, L.dmg, follow, L.hp)
+  end
+  -- arena bots look like players (mannequins); the server-side "brain" command blocks (PVP.install_brain) walk and fight for them
+  skin_n = skin_n + 1
+  return ("summon minecraft:mannequin %d %d %d {Tags:[\"pvpbot\",\"pvpL%d\"],CustomName:\"PvP Bot (%s)\",CustomNameVisible:1b,hide_description:1b,profile:{texture:\"minecraft:entity/player/wide/%s\"},equipment:{%s},attributes:[{id:\"minecraft:max_health\",base:%d}],Health:%df}")
+    :format(x, y, z, L.lv, L.name, SKINS[(skin_n - 1) % #SKINS + 1], eq, L.hp, L.hp)
 end
 
 local function spawn_points(a, ox, oy, oz, n)
@@ -364,7 +378,7 @@ local function list_bots()
 end
 
 local function ally_command(x, y, z)
-  return ("summon minecraft:iron_golem %d %d %d {CustomName:'\"PvP Ally\"',PlayerCreated:1b,PersistenceRequired:1b,attributes:[{id:\"minecraft:max_health\",base:60},{id:\"minecraft:attack_damage\",base:8},{id:\"minecraft:movement_speed\",base:0.25}],Health:60f}"):format(x, y, z)
+  return ("summon minecraft:iron_golem %d %d %d {Tags:[\"pvpbot\",\"pvpally\"],CustomName:\"PvP Ally\",PlayerCreated:1b,PersistenceRequired:1b,attributes:[{id:\"minecraft:max_health\",base:60},{id:\"minecraft:attack_damage\",base:8},{id:\"minecraft:movement_speed\",base:0.25}],Health:60f}"):format(x, y, z)
 end
 local function list_named(prefix)
   local out = {}
@@ -423,7 +437,7 @@ function PVP.start_match(cfg)
       return false
     end }
   end
-  qcmd("gamerule send_command_feedback false", 1); qcmd("gamerule show_advancement_messages false", 1); qcmd("gamerule show_death_messages false", 1); qcmd("gamerule keep_inventory true", 1); qcmd("gamerule immediate_respawn true", 1); PVP.quiet = true
+  qcmd("gamerule send_command_feedback false", 1); qcmd("gamerule command_block_output false", 1); qcmd("gamerule show_advancement_messages false", 1); qcmd("gamerule show_death_messages false", 1); qcmd("gamerule keep_inventory true", 1); qcmd("gamerule immediate_respawn true", 1); PVP.quiet = true
   qcmd("time set noon", 1); qcmd("weather clear", 1)
   qcmd(("forceload add %d %d %d %d"):format(ox - 2, oz - 2, ox + a.w + 2, oz + a.d + 2), 2)   -- server loads the arena chunks
   do  -- teleport there (retry until we really arrive: far chunks need time to generate)
@@ -447,6 +461,7 @@ function PVP.start_match(cfg)
     end }
   end
   qpush(10, function() log("PVP-CHUNKS-LOADED") end)
+  qcmd("kill @e[tag=pvpbot]", 1)   -- leftovers of an earlier match (persistent entities the client cannot see from afar)
   PVP.build_arena(a, ox, oy, oz)
   local sx, sy, sz = player_spawn(a, ox, oy, oz)
   M.spawn = { x = sx, y = sy, z = sz }
@@ -455,7 +470,7 @@ function PVP.start_match(cfg)
   qcmd("effect give @s minecraft:saturation 1000000 0 true", 1)
   give_player_gear(cfg.gear)
   -- server-side scoreboard: kills of the arena bots and deaths per player; shows for every player (friends need no mod)
-  qcmd(('scoreboard objectives add %s minecraft.killed:minecraft.husk {"text":"Bot kills"}'):format(M.sbk), 1)
+  qcmd(('scoreboard objectives add %s minecraft.killed:minecraft.mannequin {"text":"Bot kills"}'):format(M.sbk), 1)
   qcmd(('scoreboard objectives add %s deathCount {"text":"Deaths"}'):format(M.sbd), 1)
   qcmd(("scoreboard objectives setdisplay sidebar %s"):format(M.sbk), 1)
   qcmd(("scoreboard objectives setdisplay list %s"):format(M.sbd), 1)
@@ -468,6 +483,8 @@ function PVP.start_match(cfg)
     M.apts = {}
     for i = 1, M.na do M.apts[i] = { x = sx + 1 + (i % 3), y = sy, z = sz + ((i - 1) % 5) - 2 } end
   end
+  PVP.install_brain(M)
+  PVP.install_lobby(M)
   qpush(10, function() if M.state ~= "ended" then M.state = "running"; M.t = 0; M.grace = 100; M.live = 0; say("Fight! " .. ((M.limit > 0) and ("First to " .. M.limit .. " kills.") or "Practice: no score."))
     say(("Friends: Zeus pauses mods while a world is open to LAN. Open LAN with Allow Cheats ON, then run /tp @a %d %d %d"):format(M.spawn.x, M.spawn.y, M.spawn.z)) end end)
   return true
@@ -476,7 +493,7 @@ end
 local function unquiet()
   if PVP.quiet then   -- restore the quiet rules first (silently), the feedback rule last: only that one line is printed
     PVP.quiet = false
-    pcall(chat.command, "gamerule show_advancement_messages true"); pcall(chat.command, "gamerule show_death_messages true"); pcall(chat.command, "gamerule keep_inventory false"); pcall(chat.command, "gamerule immediate_respawn false")
+    pcall(chat.command, "gamerule command_block_output true"); pcall(chat.command, "gamerule show_advancement_messages true"); pcall(chat.command, "gamerule show_death_messages true"); pcall(chat.command, "gamerule keep_inventory false"); pcall(chat.command, "gamerule immediate_respawn false")
     pcall(chat.command, "gamerule send_command_feedback true")
   end
 end
@@ -522,6 +539,7 @@ function PVP.stop_match()
     for _, b in ipairs(list_bots()) do qcmd("kill " .. tostring(b.uuid), 1) end
     M.state = "ended"; qpush(1, unquiet); say("Run stopped."); return
   end
+  qcmd("kill @e[tag=pvpbot]", 1)
   for _, b in ipairs(list_bots()) do qcmd("kill " .. tostring(b.uuid), 1) end
   for _, b in ipairs(list_named("PvP Ally")) do qcmd("kill " .. tostring(b.uuid), 1) end
   M.state = "ended"
@@ -538,6 +556,7 @@ function PVP.clear_arena(force)
   if not force and (M.state == "running" or M.state == "building") then say("Stop the match first (/pvp stop)."); return end
   local a, ox, oy, oz = M.a, M.ox, M.oy, M.oz
   M.cleared = true
+  qcmd("kill @e[tag=pvpbot]", 1)
   PVP.remove_buttons(M)
   fillbox(ox - 1, oy - 1, oz - 1, ox + a.w, oy + 16, oz + a.d, "air", 2)
   qcmd(("forceload remove %d %d %d %d"):format(ox - 2, oz - 2, ox + a.w + 2, oz + a.d + 2), 2)
@@ -565,11 +584,134 @@ function PVP.install_buttons(m)
     "tellraw @a[tag=!pvpseen] " .. msg,
     "tag @a[tag=!pvpseen] add pvpseen",
   }
-  for i, c in ipairs(cmds) do
+  for i = #cmds, 1, -1 do
     local blk = (i == 1) and "repeating_command_block" or "chain_command_block"
-    qcmd(("setblock %d %d %d minecraft:%s[facing=down]{auto:1b,Command:'%s'}"):format(sx, sy - 2 - (i - 1), sz, blk, c), 1)
+    qcmd(("setblock %d %d %d minecraft:%s[facing=down]{auto:1b,Command:'%s'}"):format(sx, sy - 2 - (i - 1), sz, blk, cmds[i]), 1)
   end
   qpush(1, function() log("PVP-BUTTONS-INSTALLED") end)
+end
+-- BOT BRAIN (server side): Zeus pauses mods during LAN, so the bots' movement and attacks are plain command blocks. Every tick each
+-- mannequin walks toward the nearest survival player (stops at melee range, will not walk into walls, hops one-block steps) and hits
+-- on a cooldown with level-scaled damage. Works in LAN and for guests without the mod.
+function PVP.install_brain(m)
+  local x, y, z = m.spawn.x + 1, m.spawn.y - 2, m.spawn.z
+  local T = "@p[gamemode=survival]"
+  local cmds = { "scoreboard players add @e[tag=pvpbot,type=minecraft:mannequin] pvpcd 0", "scoreboard players add @e[tag=pvpbot,type=minecraft:mannequin] pvpsd 0" }
+  -- SERVER-SIDE respawn: the real bots are counted on the server (not through the client's entity list, which only holds entities in
+  -- tracking range) and topped up to the configured number, so a bot that is merely far away can never cause extra spawns.
+  local function topup(prefix, count_sel, want, pts, mk, dyn)
+    local np = math.min(#pts, 4)
+    if want < 1 or np < 1 then return end
+    local n, k, c = "#" .. prefix .. "n", "#" .. prefix .. "k", "#" .. prefix .. "c"
+    cmds[#cmds + 1] = ("scoreboard players add %s pvpcd 0"):format(k)
+    cmds[#cmds + 1] = ("scoreboard players add %s pvpcd 0"):format(c)
+    cmds[#cmds + 1] = ("execute if score %s pvpcd matches 1.. run scoreboard players remove %s pvpcd 1"):format(c, c)
+    cmds[#cmds + 1] = ("execute store result score %s pvpcd if entity %s"):format(n, count_sel)
+    local cond = dyn and ("if score #rdy pvpcd matches 1 if score %s pvpcd < #%sw pvpcd if score %s pvpcd matches 0"):format(n, prefix, c)
+      or ("if score #rdy pvpcd matches 1 if score %s pvpcd matches ..%d if score %s pvpcd matches 0"):format(n, want - 1, c)
+    for i = 1, np do
+      local q = pts[math.floor((i - 1) * #pts / np) + 1]
+      cmds[#cmds + 1] = ("execute %s if score %s pvpcd matches %d run %s"):format(cond, k, i - 1, mk(q))
+    end
+    cmds[#cmds + 1] = ("execute %s run scoreboard players add %s pvpcd 1"):format(cond, k)
+    cmds[#cmds + 1] = ("execute if score %s pvpcd matches %d.. run scoreboard players set %s pvpcd 0"):format(k, np, k)
+    cmds[#cmds + 1] = ("execute %s run scoreboard players set %s pvpcd 12"):format(cond, c)
+  end
+  -- READINESS PROBE: entities summoned into a freshly forceloaded chunk are invisible to @e for several seconds (longer on slow devices),
+  -- so counting them right away reads 0 and would spawn a crowd. Summon one invisible marker and only start spawning once it is visible.
+  if m.pts and m.pts[1] then
+    local q = m.pts[1]
+    cmds[#cmds + 1] = "scoreboard players add #rdy pvpcd 0"
+    cmds[#cmds + 1] = "scoreboard players add #pb pvpcd 0"
+    cmds[#cmds + 1] = ("execute if score #rdy pvpcd matches 0 if score #pb pvpcd matches 0 run summon minecraft:marker %d %d %d {Tags:[\"pvpprobe\"]}"):format(q.x, q.y, q.z)
+    cmds[#cmds + 1] = "execute if score #rdy pvpcd matches 0 if score #pb pvpcd matches 0 run scoreboard players set #pb pvpcd 1"
+    cmds[#cmds + 1] = "execute if score #rdy pvpcd matches 0 if entity @e[tag=pvpprobe] run scoreboard players set #rdy pvpcd 1"
+    cmds[#cmds + 1] = "execute if score #rdy pvpcd matches 1 run kill @e[tag=pvpprobe]"
+  end
+  if m.pts and m.n then topup("b", "@e[tag=pvpbot,type=minecraft:mannequin]", m.n, m.pts, function(q) return bot_command(nil, q.x, q.y, q.z) end, true) end
+  if m.team and m.apts and m.na then topup("a", "@e[tag=pvpally,type=minecraft:iron_golem]", m.na, m.apts, function(q) return ally_command(q.x, q.y, q.z) end) end
+  if m.team then
+    cmds[#cmds + 1] = ("team join pvpB%d @e[tag=pvpbot,type=minecraft:mannequin,team=]"):format(m.tid)
+    cmds[#cmds + 1] = ("team join pvpR%d @e[tag=pvpally,type=minecraft:iron_golem,team=]"):format(m.tid)
+  end
+  for _, L in ipairs(LEVEL) do
+    local tg = ("@e[tag=pvpL%d]"):format(L.lv)
+    local step = L.speed * 0.85
+    cmds[#cmds + 1] = ("execute as %s at @s facing entity %s feet rotated ~ 0 if entity @p[gamemode=survival,distance=1.6..70] if block ^ ^ ^0.7 minecraft:air if block ^ ^1 ^0.7 minecraft:air run tp @s ^ ^ ^%.2f facing entity %s eyes"):format(tg, T, step, T)
+    cmds[#cmds + 1] = ("execute as %s at @s facing entity %s feet rotated ~ 0 if entity @p[gamemode=survival,distance=1.6..70] unless block ^ ^ ^0.7 minecraft:air if block ^ ^1 ^0.7 minecraft:air if block ^ ^2 ^0.7 minecraft:air run tp @s ^ ^1.1 ^0.6 facing entity %s eyes"):format(tg, T, T)
+    cmds[#cmds + 1] = ("execute as %s at @s if entity @p[gamemode=survival,distance=..2.7] run damage @p[gamemode=survival,distance=..2.7] %d minecraft:mob_attack by @s"):format(("@e[tag=pvpL%d,scores={pvpcd=0}]"):format(L.lv), L.dmg)
+  end
+  -- blocked by a wall/pillar (not a one-block step): sidestep left or right; when that side is blocked too, switch side
+  local base = "execute as @e[tag=pvpbot,type=minecraft:mannequin,scores={pvpsd=%d}] at @s facing entity " .. T .. " feet rotated ~ 0 if entity @p[gamemode=survival,distance=1.6..70] unless block ^ ^1 ^0.7 minecraft:air "
+  cmds[#cmds + 1] = base:format(0) .. "if block ^0.7 ^ ^0.2 minecraft:air if block ^0.7 ^1 ^0.2 minecraft:air run tp @s ^0.2 ^ ^0.02 facing entity " .. T .. " eyes"
+  cmds[#cmds + 1] = base:format(1) .. "if block ^-0.7 ^ ^0.2 minecraft:air if block ^-0.7 ^1 ^0.2 minecraft:air run tp @s ^-0.2 ^ ^0.02 facing entity " .. T .. " eyes"
+  cmds[#cmds + 1] = base:format(0) .. "unless block ^0.7 ^1 ^0.2 minecraft:air run scoreboard players set @s pvpsd 1"
+  cmds[#cmds + 1] = base:format(1) .. "unless block ^-0.7 ^1 ^0.2 minecraft:air run scoreboard players set @s pvpsd 0"
+  cmds[#cmds + 1] = "execute as @e[tag=pvpbot,type=minecraft:mannequin,scores={pvpcd=0}] at @s if entity @p[gamemode=survival,distance=..2.7] run scoreboard players set @s pvpcd 20"
+  cmds[#cmds + 1] = "scoreboard players remove @e[tag=pvpbot,type=minecraft:mannequin,scores={pvpcd=1..}] pvpcd 1"
+  m.brain = { x = x, y = y, z = z, n = #cmds }
+  qcmd("scoreboard objectives add pvpcd dummy", 1); qcmd("scoreboard objectives add pvpsd dummy", 1); qcmd("scoreboard players set #rdy pvpcd 0", 1); qcmd("scoreboard players set #pb pvpcd 0", 1); qcmd(("scoreboard players set #bw pvpcd %d"):format(m.n or 1), 1); qcmd(("scoreboard players set #lvl pvpcd %d"):format(m.cfg and m.cfg.level or 2), 1)
+  -- place the chain from the BOTTOM up and the repeating block last: a half-built chain (no cooldown block yet) would otherwise run
+  -- every tick and spawn dozens of bots while it is still being installed
+  for i = #cmds, 1, -1 do
+    local blk = (i == 1) and "repeating_command_block" or "chain_command_block"
+    qcmd(("setblock %d %d %d minecraft:%s[facing=down]{auto:1b,Command:'%s'}"):format(x, y - (i - 1), z, blk, cmds[i]), 1)
+  end
+  qpush(1, function() log("PVP-BRAIN-INSTALLED n=" .. #cmds) end)
+end
+
+-- CHAT LOBBY (server side, works for guests with no mod and no cheats; Zeus pauses mods in LAN, so the lobby is command blocks):
+-- `/trigger pvplobby set N` (clickable): 1/2 = fewer/more bots, 3-7 = level Easy..Nightmare, 10 = show the menu again.
+-- Level, health, gear and name of every new bot are applied right after it is summoned (generic spawn + this column).
+function PVP.install_lobby(m)
+  local x, y, z = m.spawn.x + 2, m.spawn.y - 2, m.spawn.z
+  local names = {}
+  for _, L in ipairs(LEVEL) do names[#names + 1] = L.name end
+  local function click(v) return ('"click_event":{"action":"run_command","command":"/trigger pvplobby set %d"}'):format(v) end
+  local menu = '["",{"text":"[PvP Lobby] ","color":"gold"},{"text":"Bots ","color":"white"},{"text":"[-]","color":"red",' .. click(1) .. '},{"text":" "},{"text":"[+]","color":"green",' .. click(2) .. '},'
+    .. '{"text":"  Level ","color":"white"}'
+  local cols = { "green", "yellow", "gold", "red", "dark_red" }
+  for i, nm in ipairs(names) do menu = menu .. (',{"text":" [%s]","color":"%s",%s}'):format(nm, cols[i] or "white", click(i + 2)) end
+  menu = menu .. ']'
+  local cmds = {
+    "scoreboard players enable @a pvplobby",
+    "execute if entity @a[scores={pvplobby=1}] run scoreboard players remove #bw pvpcd 1",
+    "execute if entity @a[scores={pvplobby=2}] run scoreboard players add #bw pvpcd 1",
+    "execute if score #bw pvpcd matches ..0 run scoreboard players set #bw pvpcd 1",
+    "execute if score #bw pvpcd matches 9.. run scoreboard players set #bw pvpcd 8",
+    "execute as @a[scores={pvplobby=3..7},limit=1] store result score #lvl pvpcd run scoreboard players get @s pvplobby",
+    "execute if entity @a[scores={pvplobby=3..7}] run scoreboard players remove #lvl pvpcd 2",
+    "execute if entity @a[scores={pvplobby=3..7}] run kill @e[tag=pvpbot,type=minecraft:mannequin]",
+    "execute if score #bn pvpcd > #bw pvpcd run kill @e[tag=pvpbot,type=minecraft:mannequin,limit=1]",
+  }
+  for _, L in ipairs(LEVEL) do   -- gear a freshly summoned bot for the selected level
+    local sel = ("execute if score #lvl pvpcd matches %d as @e[tag=pvpnew,type=minecraft:mannequin] run "):format(L.lv)
+    cmds[#cmds + 1] = sel .. ("tag @s add pvpL%d"):format(L.lv)
+    cmds[#cmds + 1] = sel .. ("attribute @s minecraft:max_health base set %d"):format(L.hp)
+    cmds[#cmds + 1] = sel .. ("data modify entity @s Health set value %df"):format(L.hp)
+    cmds[#cmds + 1] = sel .. ('data modify entity @s CustomName set value "PvP Bot (%s)"'):format(L.name)
+    cmds[#cmds + 1] = sel .. ("item replace entity @s weapon.mainhand with minecraft:%s"):format(L.weapon)
+    if L.armor then
+      for _, pc in ipairs({ { "head", "helmet" }, { "chest", "chestplate" }, { "legs", "leggings" }, { "feet", "boots" } }) do
+        cmds[#cmds + 1] = sel .. ("item replace entity @s armor.%s with minecraft:%s_%s"):format(pc[1], L.armor, pc[2])
+      end
+    end
+  end
+  cmds[#cmds + 1] = "tag @e[tag=pvpnew,type=minecraft:mannequin] remove pvpnew"
+  for i, nm in ipairs(names) do
+    cmds[#cmds + 1] = ('execute if entity @a[scores={pvplobby=1..7}] if score #lvl pvpcd matches %d run tellraw @a ["",{"text":"[PvP] Level %s, bots ","color":"gold"},{"score":{"name":"#bw","objective":"pvpcd"}}]'):format(i, nm)
+  end
+  cmds[#cmds + 1] = "tellraw @a[scores={pvplobby=10}] " .. menu
+  cmds[#cmds + 1] = "tellraw @a[tag=!pvpmenu] " .. menu
+  cmds[#cmds + 1] = "tag @a[tag=!pvpmenu] add pvpmenu"
+  cmds[#cmds + 1] = "scoreboard players set @a[scores={pvplobby=1..}] pvplobby 0"
+  m.lobby = { x = x, y = y, z = z, n = #cmds }
+  qcmd("scoreboard objectives add pvplobby trigger", 1)
+  for i = #cmds, 1, -1 do   -- bottom-up, repeating block last (see install_brain)
+    local blk = (i == 1) and "repeating_command_block" or "chain_command_block"
+    qcmd(("setblock %d %d %d minecraft:%s[facing=down]{auto:1b,Command:'%s'}"):format(x, y - (i - 1), z, blk, cmds[i]), 1)
+  end
+  qpush(1, function() log("PVP-LOBBY-INSTALLED n=" .. #cmds) end)
 end
 -- TEST HELPER (/pvp aim): server-side "player bots" for automated two-client tests. A repeating command block makes every player face the
 -- nearest husk each tick (the classic `facing` + `tp ~ ~ ~ ~ ~` trick) and another gives each new player an iron kit once.
@@ -577,7 +719,7 @@ function PVP.install_aim(m)
   local x, y, z = m.spawn.x, m.spawn.y - 12, m.spawn.z
   m.aim = { x = x, y = y, z = z, n = 6 }
   local cmds = {
-    "execute as @a at @s facing entity @e[type=minecraft:husk,sort=nearest,limit=1] feet run tp @s ~ ~ ~ ~ ~",
+    "execute as @a at @s facing entity @e[tag=pvpbot,sort=nearest,limit=1] feet run tp @s ~ ~ ~ ~ ~",
     "give @a[tag=!pvpkit] minecraft:iron_sword",
     "item replace entity @a[tag=!pvpkit] armor.head with minecraft:iron_helmet",
     "effect give @a[tag=!pvpkit] minecraft:resistance 99999 3 true",
@@ -595,6 +737,8 @@ end
 function PVP.remove_buttons(m)
   if not m or not m.btn or m.btn.removed then return end
   m.btn.removed = true
+  if m.lobby then qcmd(("fill %d %d %d %d %d %d minecraft:air"):format(m.lobby.x, m.lobby.y - m.lobby.n + 1, m.lobby.z, m.lobby.x, m.lobby.y, m.lobby.z), 1); qcmd("scoreboard objectives remove pvplobby", 1); qcmd("tag @a remove pvpmenu", 1); m.lobby = nil end
+  if m.brain then qcmd(("fill %d %d %d %d %d %d minecraft:air"):format(m.brain.x, m.brain.y - m.brain.n + 1, m.brain.z, m.brain.x, m.brain.y, m.brain.z), 1); qcmd("scoreboard objectives remove pvpcd", 1); qcmd("scoreboard objectives remove pvpsd", 1); m.brain = nil end
   if m.aim then qcmd(("fill %d %d %d %d %d %d minecraft:air"):format(m.aim.x, m.aim.y - m.aim.n + 1, m.aim.z, m.aim.x, m.aim.y, m.aim.z), 1); qcmd("tag @a remove pvpkit", 1) end
   qcmd(("fill %d %d %d %d %d %d minecraft:air"):format(m.btn.x, m.btn.y - m.btn.n + 1, m.btn.z, m.btn.x, m.btn.y, m.btn.z), 1)
   qcmd("scoreboard objectives remove pvpgo", 1)
@@ -647,7 +791,7 @@ local function queue_cheats_check()
   end }
 end
 local function queue_quiet()
-  qcmd("gamerule send_command_feedback false", 1); qcmd("gamerule show_advancement_messages false", 1); qcmd("gamerule show_death_messages false", 1); qcmd("gamerule immediate_respawn true", 1); PVP.quiet = true
+  qcmd("gamerule send_command_feedback false", 1); qcmd("gamerule command_block_output false", 1); qcmd("gamerule show_advancement_messages false", 1); qcmd("gamerule show_death_messages false", 1); qcmd("gamerule immediate_respawn true", 1); PVP.quiet = true
 end
 local function new_home()
   return { x = pv('x'), y = pv('y'), z = pv('z'), gm = tostring(pv('gamemode') or "") }
@@ -716,7 +860,7 @@ local function manhunt_tick()
   if not in_grace and M.live < M.n and M.t >= (M.cool or 0) then
     M.live = M.live + 1; M.cool = M.t + 40; M.lastspawn = M.t
     qcmd(bot_command(M.L, math.floor(x), math.floor(y), math.floor(z), 96, false), 1)   -- hunters are not persistent: they vanish if you quit mid-run
-    qcmd("spreadplayers ~ ~ 20 50 false @e[type=minecraft:husk,distance=..3]", 3)      -- the new hunter is spread 30-45 blocks away, onto the surface
+    qcmd("spreadplayers ~ ~ 20 50 false @e[tag=pvpbot,distance=..3]", 3)      -- the new hunter is spread 30-45 blocks away, onto the surface
   end
   M.zero_n = (#bots == 0) and ((M.zero_n or 0) + 1) or 0
   if not in_grace and M.zero_n >= 6 and M.live > 0 and M.t > (M.lastspawn or 0) + 150 then log("PVP-RECONCILE hunters -> 0"); M.live = 0; M.zero_n = 0 end
@@ -980,7 +1124,8 @@ local function match_tick()
       if M.missing[id] >= 2 then                                         -- gone for 2 consecutive checks (1 s) while the player is in the arena
         M.seen[id] = nil; M.missing[id] = nil
         M.live = math.max(0, (M.live or 0) - 1)
-        if not M.noscore then M.kills = M.kills + 1 end
+        local far = type(info) == "table" and info.d and info.d > 40       -- left the client's tracking range, did not die
+        if M.skipkill and M.skipkill[id] then M.skipkill[id] = nil elseif far then log("PVP-BOT-FAR-NOT-A-KILL") elseif not M.noscore then M.kills = M.kills + 1 end
         log("PVP-KILL kills=" .. M.kills)
       end
     end
@@ -989,28 +1134,17 @@ local function match_tick()
     if (M.a.fall or false) and type(b.y) == "number" and b.y < M.oy - 6 and not M.ringed then M.ringed = {} end
     if M.ringed and type(b.y) == "number" and b.y < M.oy - 6 and not M.ringed[tostring(b.uuid)] then M.ringed[tostring(b.uuid)] = true; qcmd("kill " .. tostring(b.uuid), 1); log("PVP-RINGOUT") end
   end
-  for _, b in ipairs(bots) do local id = tostring(b.uuid); if not M.seen[id] then M.seen[id] = { pt = M.pts[(M.seen_n or 0) % #M.pts + 1] }; M.seen_n = (M.seen_n or 0) + 1 end end
+  for _, b in ipairs(bots) do
+    local id = tostring(b.uuid); if not M.seen[id] then M.seen[id] = { pt = M.pts[(M.seen_n or 0) % #M.pts + 1] }; M.seen_n = (M.seen_n or 0) + 1 end
+    if type(M.seen[id]) == "table" and type(b.x) == "number" and type(px) == "number" then M.seen[id].d = math.sqrt((b.x - px) ^ 2 + (b.z - pz) ^ 2) end
+  end
   -- respawn bots after 3 s (FFA/practice and duel until win)
   local limit = M.limit
   if #bots == 0 and not in_grace then M.nobots = (M.nobots or 0) + 1 else M.nobots = 0 end
   if M.nobots == 30 then say("No bots appeared. Peaceful difficulty removes them: set Difficulty to Easy or higher.") end
   M.cool = (M.cool or 0)
   local alive = #bots
-  -- bots are counted by events (spawned minus seen-disappearing), because the entity list lags behind summon
-  if not in_grace and (M.live or 0) < M.n and M.t >= M.cool then
-    M.live = (M.live or 0) + 1; M.cool = M.t + 12; M.lastspawn = M.t
-    local p = M.pts[(M.spawned or 0) % #M.pts + 1]; M.spawned = (M.spawned or 0) + 1
-    qcmd(bot_command(M.L, p.x, p.y, p.z), 1)
-  end
-  M.zero_n = (alive == 0) and ((M.zero_n or 0) + 1) or 0
-  if not in_grace and M.zero_n >= 3 and (M.live or 0) > 0 and M.t > (M.lastspawn or 0) + 100 then
-    log("PVP-RECONCILE live " .. M.live .. " -> 0 (no bots visible)"); M.live = 0; M.zero_n = 0
-  end
-  if not in_grace and alive > M.n then
-    M.over = (M.over or 0) + 1
-    if M.over >= 6 then M.over = 0; M.live = math.max(0, M.live - 1); log("PVP-RECONCILE removing surplus bot")
-      local ex = list_bots()[#list_bots()]; if ex and ex.uuid then qcmd("kill " .. tostring(ex.uuid), 1) end end
-  else M.over = 0 end
+  -- (bots are spawned and topped up by the server-side brain, see PVP.install_brain: no spawning decisions are made from this client view)
   if M.team then
     local allies = list_named("PvP Ally")
     M.joined = M.joined or {}
@@ -1026,18 +1160,12 @@ local function match_tick()
       end
     end
     for id in pairs(anow) do M.aseen[id] = true end
-    if not in_grace and (M.alive_a or 0) < M.na and M.t >= (M.acool or 0) then
-      M.alive_a = (M.alive_a or 0) + 1; M.acool = M.t + 12; M.alast = M.t
-      local p = M.apts[(M.aspawned or 0) % #M.apts + 1]; M.aspawned = (M.aspawned or 0) + 1
-      qcmd(ally_command(p.x, p.y, p.z), 1)
-    end
-    M.azero = (#allies == 0) and ((M.azero or 0) + 1) or 0
-    if not in_grace and M.azero >= 3 and (M.alive_a or 0) > 0 and M.t > (M.alast or 0) + 100 then log("PVP-RECONCILE allies -> 0"); M.alive_a = 0; M.azero = 0 end
   end
   if M.t % 40 == 0 then actionbar(("Kills %d / Deaths %d"):format(M.kills, M.deaths)) end
   if limit > 0 and M.kills >= limit then
     M.state = "ended"; say(("You win! %d kills, %d deaths. /pvp home returns you; /pvp run restarts."):format(M.kills, M.deaths)); log("PVP-WIN")
     qpush(40, unquiet)
+    qcmd("kill @e[tag=pvpbot]", 1)
     for _, b in ipairs(list_bots()) do qcmd("kill " .. tostring(b.uuid), 1) end
     for _, b in ipairs(list_named("PvP Ally")) do qcmd("kill " .. tostring(b.uuid), 1) end
   end
@@ -1088,6 +1216,8 @@ pcall(function() commands.register("pvp", function(args)
   elseif a:find("blk") then   -- test helper: /pvp blk dx dy dz  logs the block at an arena-relative position
     local dx, dy, dz = a:match("blk%s+(%-?%d+)%s+(%-?%d+)%s+(%-?%d+)")
     if M and M.ox and dx then local ok, b = pcall(world.block, M.ox + tonumber(dx), M.oy + tonumber(dy), M.oz + tonumber(dz)); log(("PVP-BLK %s %s %s = %s"):format(dx, dy, dz, tostring(ok and b or "error"))) end
+  elseif a:find("brainstat") then   -- TEST HELPER: print the server-side bot counter, cooldown and spawn index
+    pcall(chat.command, 'tellraw @s [{"text":"BRAINSTAT n="},{"score":{"name":"#bn","objective":"pvpcd"}},{"text":" cool="},{"score":{"name":"#bc","objective":"pvpcd"}},{"text":" k="},{"score":{"name":"#bk","objective":"pvpcd"}},{"text":" want="},{"score":{"name":"#bw","objective":"pvpcd"}},{"text":" lvl="},{"score":{"name":"#lvl","objective":"pvpcd"}}]')
   elseif a:find("aim") and not a:find("autooff") then if M and M.spawn then PVP.install_aim(M) end
   elseif a:find("autooff") then if M then M.auto = nil end
   elseif a:find("auto") then   -- test autopilot for parkour (see auto_tick)
